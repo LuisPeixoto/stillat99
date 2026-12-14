@@ -48,6 +48,33 @@ export function waves(items: readonly Item[], max = MAX_PARALLEL): number[][] {
   return order
 }
 
+/** What one agent is allowed to write. */
+export type Fence = { role: 'worker' | 'tester'; files: readonly string[] }
+
+// Editing goes through Edit and Write, where the path can be checked; the shell is for reading and running.
+const SHELL_WRITE = /(^|[^0-9&>=-])>{1,2}(?![&=])|\bsed\s+(-\w*\s+)*-\w*i|\btee\b|(^|[;&|]\s*)(rm|mv|cp)\s/
+
+/** Why this call is refused, or null. A prompt asks an agent to stay in its files; this makes it. */
+export function fenceDenial(
+  fence: Fence,
+  tool: string,
+  input: { file_path?: string; notebook_path?: string; command?: string },
+  root: string,
+): string | null {
+  if (tool === 'Bash') {
+    const command = String(input.command ?? '').replace(/\d?>&\d|\d?>\s*\/dev\/null/g, '')
+
+    return SHELL_WRITE.test(command) ? 'Change files with Edit or Write, not through the shell.' : null
+  }
+  if (tool !== 'Edit' && tool !== 'Write' && tool !== 'NotebookEdit') return null
+  const full = String(input.file_path ?? input.notebook_path ?? '')
+  const path = full.startsWith(`${root}/`) ? full.slice(root.length + 1) : full
+  if (path.split('/').includes('..')) return 'Use a path inside the project, without "..".'
+  if (fence.role === 'tester') return isTestFile(path) && !path.startsWith('/') ? null : `The tester writes only test files, not ${path}.`
+
+  return fence.files.some(file => overlaps(path, file)) ? null : `Your step may only change: ${fence.files.join(', ')}. Not ${path}.`
+}
+
 export type Run = { text: string; ok: boolean; seconds: number }
 
 /** What running a wave needs from the outside. */

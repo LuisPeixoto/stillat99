@@ -5,8 +5,8 @@ import type { CheckRun, Item, Level, Member, Past, Task } from '../types'
 import { MAX_FIXES, barText, detectChecks, hash, isBlocked, isPass, isSensitive, outOfPlan, parseVerdict, percent } from './core'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
-import { MAX_PARALLEL, isWeaker, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testWeight, testerPrompt, waves, workerPrompt } from './team'
-import type { Run } from './team'
+import { MAX_PARALLEL, fenceDenial, isWeaker, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testWeight, testerPrompt, waves, workerPrompt } from './team'
+import type { Fence, Run } from './team'
 import { PROBE_SQL, SQLITE_ARGS, SQLITE_CANDIDATES, formatHits, indexSql, searchSql } from './search'
 import { OUTPUT_LIMIT, isCuttable, trimOutput } from './trim'
 
@@ -100,9 +100,11 @@ function toItem(root: string, raw: NonNullable<Input['items']>[number], i: numbe
 // What each subagent answered, by id. Filled by the turn.complete hook.
 const answers = new Map<string, { text: string; ok: boolean }>()
 const AGENT_WAIT_SECONDS = 900
+// What each running agent may write, by id.
+const fences = new Map<string, Fence & { root: string }>()
 
 /** Starts one agent and waits for its answer. */
-async function runAgent($: EngineInterface, role: string, model: string, what: string, prompt: string, signal?: AbortSignal): Promise<Run> {
+async function runAgent($: EngineInterface, role: string, model: string, what: string, prompt: string, signal?: AbortSignal, fence?: Fence & { root: string }): Promise<Run> {
   const started = await $.clock.now()
   const done = async (text: string, ok: boolean) => ({ text, ok, seconds: Math.round(((await $.clock.now()) - started) / 1000) })
   let id: string | undefined
@@ -114,6 +116,7 @@ async function runAgent($: EngineInterface, role: string, model: string, what: s
     return done(`could not start: ${String(error)}`, false)
   }
   if (!id) return done('could not start', false)
+  if (fence) fences.set(id, fence)
   // A child process in flight does not count against the hook's time budget; a timer would.
   for (let waited = 0; waited < AGENT_WAIT_SECONDS && !signal?.aborted; waited++) {
     const answer = answers.get(id)
@@ -171,7 +174,7 @@ async function writeTests($: EngineInterface, root: string, start: Task, command
   const model = isSensitive(start.files) ? 'opus' : 'sonnet'
   await save($, root, { ...start, note: `agents running: tester (${model})` })
   const before = await contents($, root, start.baseSha)
-  const run = await runAgent($, 'tester', model, 'tests', testerPrompt(start), signal)
+  const run = await runAgent($, 'tester', model, 'tests', testerPrompt(start), signal, { role: 'tester', files: [], root })
   const after = await contents($, root, start.baseSha)
   const touched = [...after].filter(([file, value]) => before.get(file) !== value).map(([file]) => file)
   const judged = judgeTests(run, start.criteria.length, touched)
@@ -228,7 +231,13 @@ async function build($: EngineInterface, root: string, start: Task, offered: str
     max,
     {
       snapshot: i => snapshot($, root, filesOf(i)),
-      run: (i, model, items, earlier) => runAgent($, 'worker', model, `step ${i + 1}`, workerPrompt({ ...task, items: [...items] }, i, earlier), signal),
+      run: (i, model, items, earlier) =>
+        runAgent($, 'worker', model, `step ${i + 1}`, workerPrompt({ ...task, items: [...items] }, i, earlier), signal, {
+          role: 'worker',
+          // The tester's files are never a worker's to change, even when a step lists them.
+          files: filesOf(i).filter(file => !task.tests?.files.includes(file)),
+          root,
+        }),
       before: async running => {
         task = { ...task, note: `agents running: ${running.join(', ')}` }
         await save($, root, task)
@@ -770,6 +779,9 @@ export const register: Register = on => {
 
   // An edit after a check makes that evidence old.
   on('tool.call', async ($, e, next) => {
+    const fence = e.agentId ? fences.get(e.agentId) : undefined
+    const refused = fence ? fenceDenial(fence, String(e.tool), e as never, fence.root) : null
+    if (refused) return { deny: refused }
     const ran = await next(e)
     if (!EDITORS.includes(String(e.tool)) || !(await read($, engaged))) return ran
     const root = await findRoot($)
