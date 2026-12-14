@@ -352,7 +352,7 @@ test('no code is marked done before the tester ran, and without tests it stops a
   await call($, { action: 'check' })
   const result = await call($, { action: 'verify' })
   expect(result).toContain(' 99%')
-  expect(result).toContain('no independent tests')
+  expect(result).toContain('tests not proven')
 })
 
 
