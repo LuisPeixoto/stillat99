@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { CheckRun, Item, Level, Member, Past, Task } from '../types'
-import { MAX_FIXES, barText, detectChecks, hash, isBlocked, isPass, isSensitive, outOfPlan, parseVerdict, percent } from './core'
+import type { Baseline, CheckRun, Item, Level, Member, Past, Task } from '../types'
+import { MAX_FIXES, barText, detectChecks, errorLines, hash, isBlocked, isOldFailure, isPass, isSensitive, isTestCommand, outOfPlan, parseVerdict, percent } from './core'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
 import { MAX_PARALLEL, fenceDenial, isTestFile, isWeaker, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testWeight, testerPrompt, waves, workerPrompt } from './team'
@@ -73,6 +73,7 @@ async function load($: EngineInterface, root: string): Promise<Task | null> {
     ...saved,
     team: saved.team ?? [],
     tests: saved.tests ?? null,
+    baseline: saved.baseline ?? {},
     hard: saved.hard ?? [],
     items: saved.items.map(item => ({ ...item, level: item.level ?? 'normal', files: item.files ?? [], after: item.after ?? [], attempts: item.attempts ?? 0 })),
   }
@@ -153,14 +154,14 @@ const weigh = async ($: EngineInterface, root: string, files: readonly string[])
   testWeight((await readAll($, root, files)).map(([, text]) => text ?? '').join('\n'))
 
 /** Breaks the new test files on purpose: a test command that still passes never loads them. */
-async function picksUp($: EngineInterface, root: string, files: readonly string[], commands: readonly string[]): Promise<boolean> {
-  const tests = commands.filter(command => /test|jest|vitest|spec/i.test(command))
+async function picksUp($: EngineInterface, root: string, files: readonly string[], commands: readonly string[], before: Baseline): Promise<boolean> {
+  const tests = commands.filter(isTestCommand)
   if (tests.length === 0) return false
   const saved = await readAll($, root, files)
   try {
     for (const [file] of saved) await $.fs.write(`${root}/${file}`, CANARY)
 
-    return (await runChecks($, root, tests)).some(one => !one.ok)
+    return (await runChecks($, root, tests, before)).some(isNewFailure)
   } finally {
     for (const [file, text] of saved) if (text !== null) await $.fs.write(`${root}/${file}`, text)
   }
@@ -182,9 +183,11 @@ async function writeTests($: EngineInterface, root: string, start: Task, command
   let problem = judged.problem
   let isRed: boolean | null = null
   if (!problem) {
-    isRed = (await runChecks($, root, commands)).some(one => !one.ok)
+    const tests = commands.filter(isTestCommand)
+    // Only the tests: a lint or type failure says nothing about them.
+    isRed = (await runChecks($, root, tests.length > 0 ? tests : commands, start.baseline)).some(isNewFailure)
     if (!isRed) problem = 'every check passed before the code existed, so the new tests prove nothing'
-    else if (!(await picksUp($, root, judged.files, commands))) problem = 'the test command does not run the files the tester wrote'
+    else if (!(await picksUp($, root, judged.files, commands, start.baseline))) problem = 'the test command does not run the files the tester wrote'
   }
 
   return {
@@ -379,26 +382,57 @@ async function searchOutput($: EngineInterface, root: string, query: string): Pr
   return 'No match. Try other words.'
 }
 
-async function runChecks($: EngineInterface, root: string, commands: string[]): Promise<CheckRun[]> {
+/** Stops at the first failure that is new, unless asked to run them all. */
+async function runChecks($: EngineInterface, root: string, commands: string[], before: Baseline = {}, runsAll = false): Promise<CheckRun[]> {
   const runs: CheckRun[] = []
   for (const command of commands) {
-    let ok = false
-    let tail = ''
+    let run: CheckRun
     try {
       const ran = await $.process.run(['sh', '-c', command], { cwd: root, env: { CI: 'true' }, stdin: '', timeoutMs: 600_000 })
-      ok = ran.exitCode === 0
+      const ok = ran.exitCode === 0
       const whole = `${ran.stdout}\n${ran.stderr}`
-      tail = whole.slice(-3000)
-      // The engine would cut this; indexed here, the middle stays findable.
-      if (!ok && whole.length > tail.length) await indexOutput($, root, command, whole)
+      run = { command, ok, tail: whole.slice(-3000) }
+      if (!ok) {
+        const isCut = ran.isStdoutTruncated || ran.isStderrTruncated
+        run.errors = isCut ? {} : errorLines(whole)
+        run.isOld = !isCut && isOldFailure(before[command], run.errors)
+        // The engine would cut this; indexed here, the middle stays findable.
+        if (whole.length > run.tail.length) await indexOutput($, root, command, whole)
+      }
     } catch (error) {
-      tail = `did not finish: ${String(error)}`
+      run = { command, ok: false, tail: `did not finish: ${String(error)}` }
     }
-    runs.push({ command, ok, tail })
-    if (!ok) break
+    runs.push(run)
+    if (!runsAll && isNewFailure(run)) break
   }
 
   return runs
+}
+
+const isNewFailure = (run: CheckRun) => !run.ok && !run.isOld
+
+/** Runs each command once while the code is still untouched, so old failures are not blamed on this work. */
+async function measure($: EngineInterface, root: string, task: Task): Promise<Task> {
+  if ((await fingerprint($, root, task.baseSha)) !== task.startFingerprint) return task
+  const commands = await approvedChecks($, root)
+  if (typeof commands === 'string') return task
+  const missing = commands.filter(command => !(command in task.baseline))
+  if (missing.length === 0) return task
+  await save($, root, { ...task, note: 'checking what already fails' })
+  const runs = await runChecks($, root, missing, {}, true)
+
+  return { ...task, baseline: { ...task.baseline, ...Object.fromEntries(runs.map(run => [run.command, run.ok ? null : (run.errors ?? {})])) } }
+}
+
+function alreadyFailing(task: Task): string {
+  const failing = Object.entries(task.baseline).filter(([, errors]) => errors !== null)
+  if (failing.length === 0) return ''
+  const lines = failing.map(([command, errors]) => `- ${command}${Object.keys(errors!).length === 0 ? ' (no error lines to compare, so it will block)' : ''}`)
+
+  return (
+    `\n\nAlready failing before any change:\n${lines.join('\n')}\n` +
+    'Only new errors from these will block, and the task will stop at 99%. To check something else, edit .stillat99/checks.json and choose "Change it".'
+  )
 }
 
 const history = async ($: EngineInterface, root: string): Promise<Past[]> =>
@@ -503,7 +537,8 @@ async function review($: EngineInterface, root: string, task: Task, signal?: Abo
       `Planned files:\n${task.files.join('\n')}`,
       `Changed outside the plan:\n${outside.join('\n') || 'none'}`,
       `Already modified before the task began (may not be part of it):\n${task.dirtyAtStart.join('\n') || 'none'}`,
-      `Checks that passed:\n${task.checks?.runs.map(run => run.command).join('\n') || 'none'}`,
+      `Checks that passed:\n${task.checks?.runs.filter(run => run.ok).map(run => run.command).join('\n') || 'none'}`,
+      `Checks already failing before the change, with no new error line:\n${task.checks?.runs.filter(run => run.isOld).map(run => run.command).join('\n') || 'none'}`,
       `Tests were written before the code by an independent agent: ${task.tests?.files.join(', ') || 'none'}` +
         (task.tests?.missing.length ? `\nCriteria with no test: ${task.tests.missing.join(', ')}` : '') +
         (edited ? '\nThose test files were edited afterwards. A weakened or removed test is blocking.' : ''),
@@ -581,6 +616,7 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
       hard: [],
       team: [],
       tests: null,
+      baseline: {},
       request: input.request.trim(),
       baseSha,
       dirtyAtStart: await changedFiles($, root, baseSha),
@@ -653,13 +689,14 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
       review: null,
       note: wasApproved ? 'plan changed' : '',
     }
+    task = await measure($, root, task)
     await save($, root, task)
     const list = (values: string[]) => values.map((value, i) => `${i + 1}. ${value}`).join('\n')
     const team = items.length > 1 ? `\n\nAgents, in order: ${waves(items).map(wave => wave.map(i => `${i + 1}`).join(' + ')).join(' then ')}` : ''
     const steps = items.map(item => (items.length > 1 ? `[${modelFor(item)}] ${item.text}` : item.text))
     const answer = await confirm(
       $,
-      `Approve this plan?\n\nSteps:\n${list(steps)}${team}\n\nFiles:\n${input.files.join('\n')}\n\nDone when:\n${list(input.criteria)}`,
+      `Approve this plan?\n\nSteps:\n${list(steps)}${team}\n\nFiles:\n${input.files.join('\n')}\n\nDone when:\n${list(input.criteria)}${alreadyFailing(task)}`,
       'Approve',
       'Change it',
     )
@@ -689,22 +726,26 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
     if (typeof commands === 'string') return commands
     const before = await fingerprint($, root, task.baseSha)
     const all = task.repro ? [task.repro.command, ...commands.filter(c => c !== task!.repro!.command)] : commands
-    const runs = await runChecks($, root, all)
-    const passed = runs.every(run => run.ok)
+    // The reproduction must pass outright, whatever it did before.
+    const baseline = task.repro ? { ...task.baseline, [task.repro.command]: null } : task.baseline
+    const runs = await runChecks($, root, all, baseline)
+    const passed = !runs.some(isNewFailure)
     task = {
       ...task,
       checks: { runs, passed, isSkipped: commands.length === 0, fingerprint: before },
       review: null,
       note: '',
       fails: { ...task.fails, checks: passed ? 0 : task.fails.checks + 1 },
-      hard: [...task.hard, ...runs.filter(run => !run.ok).map(run => `${run.command} failed`)],
+      hard: [...task.hard, ...runs.filter(isNewFailure).map(run => `${run.command} failed`)],
     }
     await save($, root, task)
-    const failed = runs.find(run => !run.ok)
+    const failed = runs.find(isNewFailure)
+    const old = runs.filter(run => run.isOld).map(run => run.command)
+    const still = old.length > 0 ? `\nStill failing only as before the change, so the task stops at 99%: ${old.join(', ')}` : ''
 
     return failed
       ? `${barText(task)}\nFAILED: ${failed.command}\n${failed.tail}\nUp to ${MAX_FIXES} fixes before the task blocks. If the cause is not above, use search.`
-      : `${barText(task)}\nPassed: ${all.join(', ') || 'no checks in this project'}`
+      : `${barText(task)}\nPassed: ${runs.filter(run => run.ok).map(run => run.command).join(', ') || 'no checks in this project'}${still}`
   }
 
   if (input.action === 'verify') {

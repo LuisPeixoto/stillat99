@@ -22,6 +22,8 @@ const metCount = (task: Task) =>
 
 const isUnproven = (task: Task) => task.kind === 'bug' && !task.repro
 
+const hasOldFailures = (task: Task) => !!task.checks?.runs?.some(run => run.isOld)
+
 /** Derived from evidence only; nothing stores the number. */
 export function percent(task: Task): number {
   if (!task.isPlanned) return 0
@@ -34,7 +36,7 @@ export function percent(task: Task): number {
 
   // No checks, or a bug never seen failing, can never reach 100.
   const untrusted = !!task.tests?.problem || !!task.tests?.missing.length
-  const checked = task.checks.isSkipped || isUnproven(task) || untrusted ? 84 : 85
+  const checked = task.checks.isSkipped || isUnproven(task) || untrusted || hasOldFailures(task) ? 84 : 85
   if (!task.review) return checked
   if (task.review.passed) return checked + 15
   const share = Math.floor((15 * metCount(task)) / Math.max(1, task.criteria.length))
@@ -50,6 +52,8 @@ export function status(task: Task): string {
     if (task.checks?.isSkipped) return 'done, no automatic checks'
 
     if (task.tests?.problem) return 'done, tests not proven'
+
+    if (hasOldFailures(task)) return 'done, old failures remain'
 
     return task.tests?.missing.length ? 'done, some criteria untested' : 'done'
   }
@@ -75,6 +79,28 @@ export function barText(task: Task): string {
   return `stillat99 ${'▓'.repeat(cells)}${'░'.repeat(10 - cells)} ${value}% · ${status(task)}${items}${note}`
 }
 
+const FAILURE = /error|fail|✖|✘|✕|●|panic/i
+// Code frames, console noise and summary counts change between runs without meaning a new failure.
+const NOISE = /^\s*>?\s*\d*\s*\||● Console|console\.(error|warn|log)|^\s*(Tests|Test Suites|Snapshots):|✖ \d+ problems?/
+
+/** Numbers are dropped, so an old error that only moved to another line still matches. */
+export function errorLines(output: string): Record<string, number> {
+  const found: Record<string, number> = {}
+  for (const line of output.replace(/\x1b\[[0-9;]*m/g, '').split('\n')) {
+    if (!FAILURE.test(line) || NOISE.test(line)) continue
+    const key = line.replace(/\d+/g, '#').trim()
+    found[key] = (found[key] ?? 0) + 1
+  }
+
+  return found
+}
+
+/** With no error line to compare, a failure is never taken for an old one. */
+export const isOldFailure = (before: Record<string, number> | null | undefined, after: Record<string, number>) =>
+  !!before && Object.keys(before).length > 0 && Object.entries(after).every(([line, count]) => count <= (before[line] ?? 0))
+
+export const isTestCommand = (command: string) => /test|jest|vitest|spec/i.test(command)
+
 /** `names` is the root listing, `read` the text of the manifests among them. */
 export function detectChecks(names: readonly string[], read: Readonly<Record<string, string>>): string[] {
   const has = (name: string) => names.includes(name)
@@ -91,7 +117,9 @@ export function detectChecks(names: readonly string[], read: Readonly<Record<str
     const types = ['typecheck', 'type-check', 'tsc'].find(name => scripts[name])
     if (types) found.push(`${manager} run ${types}`)
     else if (has('tsconfig.json')) found.push('npx --no-install tsc --noEmit')
-    if (scripts.lint) found.push(`${manager} run lint`)
+    // A project's own quality gate knows which errors are old; plain lint does not.
+    const lint = ['quality:check', 'lint'].find(name => scripts[name])
+    if (lint) found.push(`${manager} run ${lint}`)
     if (scripts.test && !scripts.test.includes('no test specified')) found.push(`${manager} run test`)
     if (found.length === 0 && scripts.build) found.push(`${manager} run build`)
   }

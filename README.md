@@ -70,6 +70,9 @@ Workers can only write the files of their step, and the tester only test files.
 These stop at 99%: a project with no check commands, a bug never reproduced, tests that pass before
 the code exists or that the test command does not run, and a criterion with no test. Removing or
 skipping one of the tester's checks fails verification. Editing code after a check throws that evidence away.
+
+The checks also run once before any code changes. A command that already fails there only fails later
+if it shows a new error line; the plan you approve names those commands, and the task stops at 99%.
 After two failed fixes the task blocks until you allow more.
 
 It measures finished steps, not time left.
@@ -82,7 +85,8 @@ It measures finished steps, not time left.
 
 ## What it runs on your machine
 
-Check commands are detected from your manifests, or read from `.stillat99/checks.json`. They run
+Check commands are detected from your manifests, or read from `.stillat99/checks.json` (a
+`quality:check` script replaces `lint`). They run
 **without a permission prompt**, and only after you approve that exact list. A changed list is asked
 about again. Approving `npm run test` approves whatever that script does, so read it in repositories
 you do not trust.

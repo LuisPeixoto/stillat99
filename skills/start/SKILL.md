@@ -35,7 +35,8 @@ on your own.
      signatures in the step text. Plan no step for writing tests: the tester does that.
    - `files`: every file you expect to change
    - `criteria`: observable conditions taken from the request, nothing the person did not ask for
-   The tool asks the person. Do not edit before it says approved.
+   The tool runs the check commands first, to know what already fails, then asks the person. Do not edit
+   before it says approved.
 6. **`build`**, always. First a tester agent writes the tests from the criteria, before any code.
    Then, with two or more steps, one agent per step implements, in parallel where files allow, on a
    model chosen by difficulty; do not redo their work, only what it reports as left. With one step,
@@ -46,8 +47,9 @@ Keep output out of the conversation: to learn something from a lot of data, writ
 only the answer. When a result says it was shortened, use the tool's `search` action instead of reading
 the whole file.
 
-7. **`check`.** The tool runs the project's commands. Fix failures and call it again. If it reports
-   blocked, stop and tell the person what fails.
+7. **`check`.** The tool runs the project's commands. Fix failures and call it again. Failures that were
+   there before the change do not fail it: do not spend time proving or fixing them. If it reports blocked,
+   stop and tell the person what fails.
 8. **`verify`.** A separate model compares the diff with the criteria. A finding is a claim: confirm it
    in the code before changing anything, and say why if it is wrong. Then `check` and `verify` again.
 9. **Report** in a few lines: the percentage, the agents used with their models, what changed, checks run, anything outside the plan, and

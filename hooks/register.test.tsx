@@ -1,12 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 
-import { detectChecks, isSensitive, parseVerdict, percent } from './core'
+import { detectChecks, errorLines, isOldFailure, isSensitive, parseVerdict, percent } from './core'
 import { rulesFor } from './rules'
 import { fenceDenial, isTestFile, isWeaker, judgeTests, modelFor, nextWave, runWaves, testWeight, waves } from './team'
 
 type World = {
   answers: string[]
   testExit: number
+  output: string
   diff: string
   verdict: string
   ran: string[]
@@ -21,6 +22,7 @@ function setup(on: any): World {
   const world: World = {
     answers: [],
     testExit: 0,
+    output: 'jest output',
     diff: '',
     verdict: '',
     ran: [],
@@ -68,7 +70,7 @@ function setup(on: any): World {
     if (argv[0] === 'sh') {
       world.ran.push(argv[2]!)
 
-      return out('jest output', world.testExit)
+      return out(world.output, world.testExit)
     }
     const line = argv.slice(argv[1] === '-c' ? 3 : 1).join(' ')
     if (line.startsWith('rev-parse --show-toplevel')) return out('/repo\n')
@@ -123,13 +125,15 @@ test('the percentage follows the evidence up to 100', async ($, on) => {
   await call($, { action: 'check' })
   world.verdict = MET
   expect(await call($, { action: 'verify' })).toContain(' 100%')
-  expect(world.ran).toEqual(['npm run test', 'npm run test', 'npm run test'])
+  // Once before the code, then once per check.
+  expect(world.ran).toEqual(['npm run test', 'npm run test', 'npm run test', 'npm run test'])
 })
 
 test('a rejected plan stays at 10 and cannot be implemented', async ($, on) => {
   const world = setup(on)
   await call($, { action: 'start', request: 'x' })
-  world.answers = ['Change it']
+  // The first question approves the check commands, the second the plan.
+  world.answers = ['Approve', 'Change it']
 
   expect(await call($, PLAN)).toContain(' 10%')
   tested(world)
@@ -139,7 +143,9 @@ test('a rejected plan stays at 10 and cannot be implemented', async ($, on) => {
 test('no command runs without the person approving it', async ($, on) => {
   const world = setup(on)
   await call($, { action: 'start', request: 'x' })
+  world.answers = ['Do not run', 'Approve']
   await call($, PLAN)
+  expect(world.ran).toEqual([])
   world.answers = ['Do not run']
 
   expect(await call($, { action: 'check' })).toContain('did not approve')
@@ -188,7 +194,8 @@ test('it blocks after two failed fixes', async ($, on) => {
   for (let i = 0; i < 3; i++) await call($, { action: 'check' })
 
   expect(await call($, { action: 'check' })).toContain('blocked')
-  expect(world.ran.length).toBe(3)
+  // One run before the code and one per check until it blocks.
+  expect(world.ran.length).toBe(4)
 })
 
 test('the band draws the number above the prompt', async ($, on) => {
@@ -233,7 +240,7 @@ test('a bug reaches 100 only after it was seen failing', async ($, on) => {
   world.testExit = 0
   world.ran.length = 0
   expect(await finish($, world)).toContain('100%')
-  expect(world.ran).toEqual(['jest save', 'npm run test'])
+  expect(world.ran).toEqual(['npm run test', 'jest save', 'npm run test'])
 })
 
 test('a bug never reproduced stops at 99', async ($, on) => {
@@ -397,4 +404,53 @@ test('sensitive means a whole word of the path', () => {
   const no = ['src/tokenizer.ts', 'src/author.ts', 'src/design-tokens.css', 'docs/authentication.md', 'src/money.ts']
   expect(yes.filter(path => !isSensitive([path]))).toEqual([])
   expect(no.filter(path => isSensitive([path]))).toEqual([])
+})
+
+test('an old error that only moved is not new, a repeated one is', () => {
+  const before = errorLines('  12:3  error  Cannot access ref  react/refs\nTests: 2 passed')
+  const after = (text: string) => isOldFailure(before, errorLines(text))
+  expect(after('  40:9  error  Cannot access ref  react/refs\n● Console\n> 30 | onError()')).toBe(true)
+  expect(after('  12:3  error  Cannot access ref  react/refs\n  40:9  error  Cannot access ref  react/refs')).toBe(false)
+  expect(after('  5:1  error  Unused variable  no-unused-vars')).toBe(false)
+  expect(isOldFailure({}, {})).toBe(false)
+  expect(isOldFailure(null, {})).toBe(false)
+})
+
+test('what failed before the change does not block, but stops at 99', async ($, on) => {
+  const world = setup(on)
+  world.testExit = 1
+  world.output = 'error old lint problem'
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  expect(world.asked.at(-1)).toContain('Already failing before any change')
+  world.diff = 'one'
+  tested(world)
+  await call($, { action: 'step', index: 1 })
+
+  const same = await call($, { action: 'check' })
+  expect(same).toContain(' 84%')
+  expect(same).toContain('Still failing only as before')
+  world.verdict = MET
+  const done = await call($, { action: 'verify' })
+  expect(done).toContain(' 99%')
+  expect(done).toContain('old failures remain')
+})
+
+test('a new error still fails a command that was already failing', async ($, on) => {
+  const world = setup(on)
+  world.testExit = 1
+  world.output = 'error old lint problem'
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  world.diff = 'one'
+  tested(world)
+  await call($, { action: 'step', index: 1 })
+  world.output = 'error old lint problem\nerror brand new problem'
+
+  expect(await call($, { action: 'check' })).toContain('FAILED: npm run test')
+})
+
+test("a project's own quality gate replaces plain lint", () => {
+  const manifest = JSON.stringify({ scripts: { typecheck: 'tsc', lint: 'eslint .', 'quality:check': 'node q.js', test: 'jest' } })
+  expect(detectChecks(['yarn.lock'], { 'package.json': manifest })).toEqual(['yarn run typecheck', 'yarn run quality:check', 'yarn run test'])
 })
