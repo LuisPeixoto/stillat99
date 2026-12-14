@@ -205,7 +205,8 @@ test('the band draws the number above the prompt', async ($, on) => {
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'stillat99', surface, component: 'AbovePrompt', props: { hasSurvey: false } as any })
-    expect((await ui.find({ type: 'Text', text: /stillat99/ }))?.text).toContain('20%')
+    expect((await ui.find({ type: 'Text', text: /stillat99 ▓/ }))?.text).toContain('20%')
+    expect((await ui.find({ type: 'Text', text: /^▓+$/ }))?.props.color).toBe('warning')
     await ui.unmount()
   }
 })

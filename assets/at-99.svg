@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="500" viewBox="0 0 1280 500" role="img" aria-label="What keeps a stillat99 task at 99 percent">
+<title>What keeps a stillat99 task at 99 percent</title>
+<rect x="0" y="0" width="1280" height="500" rx="18" fill="#0d1117" />
+<text x="48" y="58" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="30" font-weight="700" fill="#e6edf3" text-anchor="start" >What keeps it at <tspan fill="#f2a93b">99</tspan></text>
+<text x="48" y="88" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="18" font-weight="400" fill="#8b949e" text-anchor="start" >The last cell is earned. Any one of these leaves it hollow.</text>
+<rect x="48" y="112" width="384" height="134" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="68" y="134" width="22" height="22" rx="5" fill="none" stroke="#f2a93b" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="104" y="152" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#e6edf3" text-anchor="start" >no test to run</text>
+<text x="68" y="188" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >The project has no command</text>
+<text x="68" y="212" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >that checks anything.</text>
+<rect x="448" y="112" width="384" height="134" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="468" y="134" width="22" height="22" rx="5" fill="none" stroke="#f2a93b" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="504" y="152" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#e6edf3" text-anchor="start" >bug never seen failing</text>
+<text x="468" y="188" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >A fix for a bug nobody</text>
+<text x="468" y="212" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >reproduced proves nothing.</text>
+<rect x="848" y="112" width="384" height="134" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="868" y="134" width="22" height="22" rx="5" fill="none" stroke="#f2a93b" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="904" y="152" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#e6edf3" text-anchor="start" >tests green too early</text>
+<text x="868" y="188" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >They passed before the code</text>
+<text x="868" y="212" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >existed, or never ran at all.</text>
+<rect x="48" y="262" width="384" height="134" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="68" y="284" width="22" height="22" rx="5" fill="none" stroke="#f2a93b" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="104" y="302" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#e6edf3" text-anchor="start" >criterion without a test</text>
+<text x="68" y="338" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >One thing you asked for</text>
+<text x="68" y="362" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >has no test behind it.</text>
+<rect x="448" y="262" width="384" height="134" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="468" y="284" width="22" height="22" rx="5" fill="none" stroke="#f2a93b" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="504" y="302" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#e6edf3" text-anchor="start" >old failures remain</text>
+<text x="468" y="338" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >Your lint or tests were broken</text>
+<text x="468" y="362" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >before. No new error, no 100.</text>
+<rect x="848" y="262" width="384" height="134" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="868" y="284" width="22" height="22" rx="5" fill="none" stroke="#f2a93b" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="904" y="302" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#e6edf3" text-anchor="start" >tests not independent</text>
+<text x="868" y="338" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >The tester could not finish,</text>
+<text x="868" y="362" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="17" font-weight="400" fill="#8b949e" text-anchor="start" >so nobody checked blind.</text>
+<rect x="48" y="420" width="1184" height="52" rx="10" fill="#161b22" stroke="#f85149" />
+<text x="640" y="453" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="18" font-weight="400" fill="#e6edf3" text-anchor="middle" >And removing or skipping one of the tester's checks fails verification outright.</text>
+</svg>

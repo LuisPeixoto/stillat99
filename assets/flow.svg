@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="470" viewBox="0 0 1280 470" role="img" aria-label="How a stillat99 task runs: plan, tester, workers, checks, verify">
+<title>How a stillat99 task runs: plan, tester, workers, checks, verify</title>
+<rect x="0" y="0" width="1280" height="470" rx="18" fill="#0d1117" />
+<text x="48" y="58" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="30" font-weight="700" fill="#e6edf3" text-anchor="start" >How one task runs</text>
+<text x="48" y="88" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="18" font-weight="400" fill="#8b949e" text-anchor="start" >Each stage unlocks part of the number. The plugin starts the agents; the model cannot skip a gate.</text>
+<rect x="48" y="126" width="216" height="196" rx="10" fill="#161b22" stroke="#30363d" />
+<text x="68" y="166" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="26" font-weight="700" fill="#e6edf3" text-anchor="start" >plan</text>
+<text x="68" y="202" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >the model reads</text>
+<text x="68" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >the code and</text>
+<text x="68" y="250" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >proposes steps</text>
+<rect x="68" y="278" width="176" height="28" rx="14" fill="#0d1117" stroke="#f2a93b" />
+<text x="156.0" y="297" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12.5" font-weight="700" fill="#f2a93b" text-anchor="middle" >YOU APPROVE</text>
+<path d="M271 224 l12 8 l-12 8" fill="none" stroke="#8b949e" stroke-width="2.5"/>
+<rect x="290" y="126" width="216" height="196" rx="10" fill="#161b22" stroke="#30363d" />
+<text x="310" y="166" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="26" font-weight="700" fill="#e6edf3" text-anchor="start" >tester</text>
+<text x="310" y="202" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >writes tests from</text>
+<text x="310" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >your criteria,</text>
+<text x="310" y="250" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >before any code</text>
+<rect x="310" y="278" width="176" height="28" rx="14" fill="#0d1117" stroke="#f2a93b" />
+<text x="398.0" y="297" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12.5" font-weight="700" fill="#f2a93b" text-anchor="middle" >MUST FAIL FIRST</text>
+<path d="M513 224 l12 8 l-12 8" fill="none" stroke="#8b949e" stroke-width="2.5"/>
+<rect x="546" y="112" width="202" height="196" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="539" y="119" width="209" height="196" rx="10" fill="#161b22" stroke="#30363d" />
+<rect x="532" y="126" width="216" height="196" rx="10" fill="#161b22" stroke="#30363d" />
+<text x="552" y="166" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="26" font-weight="700" fill="#e6edf3" text-anchor="start" >workers</text>
+<text x="552" y="202" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >one per step,</text>
+<text x="552" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >side by side,</text>
+<text x="552" y="250" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >own files only</text>
+<rect x="552" y="278" width="176" height="28" rx="14" fill="#0d1117" stroke="#f2a93b" />
+<text x="640.0" y="297" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12.5" font-weight="700" fill="#f2a93b" text-anchor="middle" >UP TO 3 AT ONCE</text>
+<path d="M755 224 l12 8 l-12 8" fill="none" stroke="#8b949e" stroke-width="2.5"/>
+<rect x="774" y="126" width="216" height="196" rx="10" fill="#161b22" stroke="#30363d" />
+<text x="794" y="166" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="26" font-weight="700" fill="#e6edf3" text-anchor="start" >checks</text>
+<text x="794" y="202" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >your build, types</text>
+<text x="794" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >and tests, on</text>
+<text x="794" y="250" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >your machine</text>
+<rect x="794" y="278" width="176" height="28" rx="14" fill="#0d1117" stroke="#f2a93b" />
+<text x="882.0" y="297" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12.5" font-weight="700" fill="#f2a93b" text-anchor="middle" >ONLY NEW ERRORS</text>
+<path d="M997 224 l12 8 l-12 8" fill="none" stroke="#8b949e" stroke-width="2.5"/>
+<rect x="1016" y="126" width="216" height="196" rx="10" fill="#161b22" stroke="#30363d" />
+<text x="1036" y="166" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="26" font-weight="700" fill="#e6edf3" text-anchor="start" >verify</text>
+<text x="1036" y="202" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >a fresh model</text>
+<text x="1036" y="226" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >compares the diff</text>
+<text x="1036" y="250" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16.5" font-weight="400" fill="#8b949e" text-anchor="start" >with the criteria</text>
+<rect x="1036" y="278" width="176" height="28" rx="14" fill="#0d1117" stroke="#f2a93b" />
+<text x="1124.0" y="297" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="12.5" font-weight="700" fill="#f2a93b" text-anchor="middle" >DID NOT WRITE IT</text>
+<rect x="72.0" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="186.5" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="301.0" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="415.5" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="530.0" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="644.5" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="759.0" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="873.5" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="988.0" y="362" width="106" height="30" rx="8" fill="#f2a93b" /><rect x="1104.5" y="364" width="102" height="26" rx="7" fill="none" stroke="#f2a93b" stroke-width="3" stroke-dasharray="9 7" />
+<rect x="1102.5" y="362" width="106" height="30" rx="8" fill="#3fb950" />
+<line x1="292.5" y1="396" x2="292.5" y2="408" stroke="#8b949e" stroke-width="2"/>
+<text x="292.5" y="430" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700" fill="#e6edf3" text-anchor="end" >20%</text>
+<text x="292.5" y="450" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#8b949e" text-anchor="end" >approved</text>
+<line x1="865.0" y1="396" x2="865.0" y2="408" stroke="#8b949e" stroke-width="2"/>
+<text x="865.0" y="430" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700" fill="#e6edf3" text-anchor="end" >70%</text>
+<text x="865.0" y="450" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#8b949e" text-anchor="end" >items done</text>
+<line x1="979.5" y1="396" x2="979.5" y2="408" stroke="#8b949e" stroke-width="2"/>
+<text x="979.5" y="430" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700" fill="#e6edf3" text-anchor="end" >85%</text>
+<text x="979.5" y="450" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#8b949e" text-anchor="end" >checks pass</text>
+<line x1="1208.5" y1="396" x2="1208.5" y2="408" stroke="#8b949e" stroke-width="2"/>
+<text x="1208.5" y="430" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700" fill="#3fb950" text-anchor="end" >100%</text>
+<text x="1208.5" y="450" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="400" fill="#8b949e" text-anchor="end" >verified</text>
+</svg>

@@ -3,3 +3,4 @@
 # task state of stillat99 itself
 .stillat99/
 .DS_Store
+tsconfig.json
