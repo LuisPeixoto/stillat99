@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { detectChecks, parseVerdict, percent } from './core'
 import { rulesFor } from './rules'
-import { isTestFile, judgeTests, modelFor, nextWave, runWaves, waves } from './team'
+import { isTestFile, isWeaker, judgeTests, modelFor, nextWave, runWaves, testWeight, waves } from './team'
 
 type World = {
   answers: string[]
@@ -355,3 +355,20 @@ test('no code is marked done before the tester ran, and without tests it stops a
   expect(result).toContain('no independent tests')
 })
 
+
+test('untrusted tests or an untested criterion stop at 99', () => {
+  const task = (tests: any) => ({
+    kind: 'change', isPlanned: true, isApproved: true, items: [{ done: true }], criteria: ['a'],
+    checks: { passed: true, isSkipped: false }, review: { passed: true, verdict: { criteria: [] } }, tests,
+  }) as any
+  expect(percent(task({ problem: '', missing: [] }))).toBe(100)
+  expect(percent(task({ problem: 'the test command does not run them', missing: [] }))).toBe(99)
+  expect(percent(task({ problem: '', missing: [1] }))).toBe(99)
+})
+
+test('removing or skipping a check counts as weaker', () => {
+  const before = testWeight("test('a', () => { assert.equal(1, 1); assert.ok(true) })")
+  expect(isWeaker(before, testWeight("test('a', () => { assert.equal(1, 1) })"))).toBe(true)
+  expect(isWeaker(before, testWeight("test.skip('a', () => { assert.equal(1, 1); assert.ok(true) })"))).toBe(true)
+  expect(isWeaker(before, testWeight("test('a', () => { assert.equal(1, 1); assert.ok(true); assert.ok(1) })"))).toBe(false)
+})
