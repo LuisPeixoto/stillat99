@@ -909,9 +909,18 @@ export const register: Register = on => {
     if (!task || e.props.hasSurvey) return next(e)
     const { Box, Text } = $.ui.resolve(e)
 
+    const [, name, filled, empty, rest] = /^(\S+ )(▓*)(░*)(.*)$/s.exec(barText(task))!
+    const needsYou = isBlocked(task) || task.checks?.passed === false
+    const tone = needsYou ? 'error' : percent(task) === 100 ? 'success' : 'warning'
+
     return (
       <Box>
-        <Text dimColor={!task.isClosed}>{barText(task)}</Text>
+        <Text>
+          <Text bold>{name}</Text>
+          <Text color={tone}>{filled}</Text>
+          <Text dimColor>{empty}</Text>
+          <Text dimColor={!task.isClosed}>{rest}</Text>
+        </Text>
       </Box>
     )
   })
