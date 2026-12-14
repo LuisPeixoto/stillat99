@@ -65,6 +65,10 @@ Workers só escrevem nos arquivos do próprio passo, e o tester só em arquivos 
 Param em 99%: projeto sem comandos de verificação, bug nunca reproduzido, testes que passam antes do
 código existir ou que o comando de teste não roda, e critério sem teste. Apagar ou pular uma checagem
 do tester reprova a verificação. Editar código depois da checagem descarta a prova.
+
+As verificações também rodam uma vez antes de qualquer código mudar. Um comando que já falha ali só
+reprova depois se mostrar uma linha de erro nova; o plano que você aprova nomeia esses comandos, e a
+tarefa para em 99%.
 Depois de duas correções sem sucesso a tarefa bloqueia até você liberar.
 
 Mede etapas concluídas, não tempo restante.
@@ -75,7 +79,8 @@ Claude Code 2.1.287 ou mais novo, repositório git, macOS ou Linux.
 
 ## O que roda na sua máquina
 
-Os comandos de verificação são detectados nos manifestos ou lidos de `.stillat99/checks.json`. Rodam
+Os comandos de verificação são detectados nos manifestos ou lidos de `.stillat99/checks.json` (um
+script `quality:check` substitui o `lint`). Rodam
 **sem pedido de permissão**, e só depois de você aprovar aquela lista exata. Se a lista mudar, a
 pergunta volta. Aprovar `npm run test` aprova o que esse script fizer, então leia antes em
 repositórios em que você não confia.
