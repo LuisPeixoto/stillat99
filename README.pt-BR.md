@@ -174,13 +174,6 @@ Arestas conhecidas:
 Relato de problema em tarefa real é o mais útil que você pode mandar. Veja
 [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) e [SECURITY.md](SECURITY.md).
 
-## Créditos
-
-Ideias, não código, de [superpowers](https://github.com/obra/superpowers),
-[claude-mem](https://github.com/thedotmack/claude-mem),
-[context-mode](https://github.com/mksglu/context-mode) e
-[impeccable](https://github.com/pbakaus/impeccable).
-
 ## Licença
 
 [MIT](LICENSE) © Luis Peixoto

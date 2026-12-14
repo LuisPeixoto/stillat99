@@ -175,13 +175,6 @@ Known rough edges:
 Bug reports from real tasks are the most useful thing you can send. See
 [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md).
 
-## Credits
-
-Ideas, not code, from [superpowers](https://github.com/obra/superpowers) (debugging and verification
-discipline), [claude-mem](https://github.com/thedotmack/claude-mem) (a small index of past work),
-[context-mode](https://github.com/mksglu/context-mode) (keep large output out of the context) and
-[impeccable](https://github.com/pbakaus/impeccable) (checking interfaces for missing states).
-
 ## License
 
 [MIT](LICENSE) © Luis Peixoto
