@@ -10,7 +10,17 @@ export type Item = {
 }
 /** An agent that ran, for the person to see who did what. */
 export type Member = { role: string; model: string; what: string; seconds: number; ok: boolean }
-export type CheckRun = { command: string; ok: boolean; tail: string }
+export type CheckRun = {
+  command: string
+  ok: boolean
+  tail: string
+  /** Error lines of a failed run, counted, to compare with another run. */
+  errors?: Record<string, number>
+  /** Failed, but with nothing it did not already fail with before the change. */
+  isOld?: boolean
+}
+/** Per command run before any code changed: its error lines, or null when it passed. */
+export type Baseline = Record<string, Record<string, number> | null>
 export type Verdict = {
   criteria: { n: number; met: boolean; evidence: string }[]
   blocking: string[]
@@ -42,6 +52,7 @@ export type Task = {
   hard: string[]
   team: Member[]
   tests: Tests | null
+  baseline: Baseline
   request: string
   baseSha: string
   dirtyAtStart: string[]
