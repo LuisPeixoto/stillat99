@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { detectChecks, parseVerdict, percent } from './core'
+import { detectChecks, isSensitive, parseVerdict, percent } from './core'
 import { rulesFor } from './rules'
 import { fenceDenial, isTestFile, isWeaker, judgeTests, modelFor, nextWave, runWaves, testWeight, waves } from './team'
 
@@ -390,4 +390,11 @@ test('an agent is kept inside its own files', () => {
   for (const command of ['npm test 2>&1', 'rg "=>" src', 'git diff > /dev/null', 'cat src/b.ts | head -5']) {
     expect(bash(command)).toBeNull()
   }
+})
+
+test('sensitive means a whole word of the path', () => {
+  const yes = ['src/auth/index.ts', 'src/useAuth.ts', 'api/payment_service.go', 'db/migrations/001.sql', 'src/checkout.ts']
+  const no = ['src/tokenizer.ts', 'src/author.ts', 'src/design-tokens.css', 'docs/authentication.md', 'src/money.ts']
+  expect(yes.filter(path => !isSensitive([path]))).toEqual([])
+  expect(no.filter(path => isSensitive([path]))).toEqual([])
 })
