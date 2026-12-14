@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { detectChecks, parseVerdict, percent } from './core'
 import { rulesFor } from './rules'
-import { isTestFile, isWeaker, judgeTests, modelFor, nextWave, runWaves, testWeight, waves } from './team'
+import { fenceDenial, isTestFile, isWeaker, judgeTests, modelFor, nextWave, runWaves, testWeight, waves } from './team'
 
 type World = {
   answers: string[]
@@ -371,4 +371,23 @@ test('removing or skipping a check counts as weaker', () => {
   expect(isWeaker(before, testWeight("test('a', () => { assert.equal(1, 1) })"))).toBe(true)
   expect(isWeaker(before, testWeight("test.skip('a', () => { assert.equal(1, 1); assert.ok(true) })"))).toBe(true)
   expect(isWeaker(before, testWeight("test('a', () => { assert.equal(1, 1); assert.ok(true); assert.ok(1) })"))).toBe(false)
+})
+
+test('an agent is kept inside its own files', () => {
+  const worker = { role: 'worker' as const, files: ['src/a.ts'] }
+  const tester = { role: 'tester' as const, files: [] }
+  const edit = (fence: any, file_path: string) => fenceDenial(fence, 'Edit', { file_path }, '/repo')
+  const bash = (command: string) => fenceDenial(worker, 'Bash', { command }, '/repo')
+  expect(edit(worker, '/repo/src/a.ts')).toBeNull()
+  expect(edit(worker, '/repo/src/b.ts')).toContain('may only change')
+  expect(edit(worker, '/repo/src/a.ts/../b.ts')).toContain('without')
+  expect(edit(worker, '/elsewhere/src/a.ts')).toContain('may only change')
+  expect(edit(tester, '/repo/test/a.test.ts')).toBeNull()
+  expect(edit(tester, '/repo/src/a.ts')).toContain('only test files')
+  for (const command of ['echo x > src/b.ts', 'cat <<EOF >> src/b.ts', "sed -i 's/a/b/' src/b.ts", 'npm test | tee out', 'rm src/b.ts']) {
+    expect(bash(command)).not.toBeNull()
+  }
+  for (const command of ['npm test 2>&1', 'rg "=>" src', 'git diff > /dev/null', 'cat src/b.ts | head -5']) {
+    expect(bash(command)).toBeNull()
+  }
 })
