@@ -5,7 +5,7 @@ import type { CheckRun, Item, Level, Member, Past, Task } from '../types'
 import { MAX_FIXES, barText, detectChecks, hash, isBlocked, isPass, isSensitive, outOfPlan, parseVerdict, percent } from './core'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
-import { MAX_PARALLEL, fenceDenial, isWeaker, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testWeight, testerPrompt, waves, workerPrompt } from './team'
+import { MAX_PARALLEL, fenceDenial, isTestFile, isWeaker, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testWeight, testerPrompt, waves, workerPrompt } from './team'
 import type { Fence, Run } from './team'
 import { PROBE_SQL, SQLITE_ARGS, SQLITE_CANDIDATES, formatHits, indexSql, searchSql } from './search'
 import { OUTPUT_LIMIT, isCuttable, trimOutput } from './trim'
@@ -476,7 +476,7 @@ async function review($: EngineInterface, root: string, task: Task, signal?: Abo
   // Reviewer agents read the code around the diff. Worth their cost only when the change is large or risky.
   const lenses: ('defects' | 'security')[] = sensitive
     ? ['defects', 'security']
-    : changed.length >= 3 || task.items.some(item => item.level === 'hard')
+    : changed.filter(path => !isTestFile(path)).length >= 3 || task.items.some(item => item.level === 'hard')
       ? ['defects']
       : []
   const reviewers = Promise.all(

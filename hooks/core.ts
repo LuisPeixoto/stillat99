@@ -2,9 +2,18 @@ import type { Task, Verdict } from '../types'
 
 export const MAX_FIXES = 2
 
-const SENSITIVE = /auth|login|session|token|secret|passw|credential|permission|payment|billing|crypt|migration/i
+// Whole words of the path, so "tokenizer" and "author" do not count. Style and text files never do.
+const SENSITIVE = new Set(
+  ('auth authn authz authentication authorization login session sessions token tokens secret secrets password passwords ' +
+    'passwd credential credentials permission permissions payment payments checkout billing crypto encrypt decrypt ' +
+    'encryption migration migrations').split(' '),
+)
+const HARMLESS = /\.(css|scss|sass|less|svg|md|mdx|txt|png|jpe?g|gif|webp)$/i
 
-export const isSensitive = (paths: readonly string[]) => paths.some(path => SENSITIVE.test(path))
+const words = (path: string) => path.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/)
+
+export const isSensitive = (paths: readonly string[]) =>
+  paths.some(path => !HARMLESS.test(path) && words(path).some(word => SENSITIVE.has(word)))
 
 export const isBlocked = (task: Task) => task.fails.checks > MAX_FIXES || task.fails.review > MAX_FIXES
 
