@@ -5,7 +5,7 @@ import type { CheckRun, Item, Level, Member, Past, Task } from '../types'
 import { MAX_FIXES, barText, detectChecks, hash, isBlocked, isPass, isSensitive, outOfPlan, parseVerdict, percent } from './core'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
-import { MAX_PARALLEL, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testerPrompt, waves, workerPrompt } from './team'
+import { MAX_PARALLEL, isWeaker, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testWeight, testerPrompt, waves, workerPrompt } from './team'
 import type { Run } from './team'
 import { PROBE_SQL, SQLITE_ARGS, SQLITE_CANDIDATES, formatHits, indexSql, searchSql } from './search'
 import { OUTPUT_LIMIT, isCuttable, trimOutput } from './trim'
@@ -141,6 +141,28 @@ async function contents($: EngineInterface, root: string, base: string): Promise
   return new Map(await Promise.all(files.map(async file => [file, await snapshot($, root, [file])] as const)))
 }
 
+const CANARY = 'stillat99 canary: this line must break the run (((\n'
+
+const readAll = async ($: EngineInterface, root: string, files: readonly string[]) =>
+  Promise.all(files.map(async file => [file, await readText($, `${root}/${file}`)] as const))
+
+const weigh = async ($: EngineInterface, root: string, files: readonly string[]) =>
+  testWeight((await readAll($, root, files)).map(([, text]) => text ?? '').join('\n'))
+
+/** Breaks the new test files on purpose: a test command that still passes never loads them. */
+async function picksUp($: EngineInterface, root: string, files: readonly string[], commands: readonly string[]): Promise<boolean> {
+  const tests = commands.filter(command => /test|jest|vitest|spec/i.test(command))
+  if (tests.length === 0) return false
+  const saved = await readAll($, root, files)
+  try {
+    for (const [file] of saved) await $.fs.write(`${root}/${file}`, CANARY)
+
+    return (await runChecks($, root, tests)).some(one => !one.ok)
+  } finally {
+    for (const [file, text] of saved) if (text !== null) await $.fs.write(`${root}/${file}`, text)
+  }
+}
+
 /** The tester goes first and works from the request alone, so the tests cannot echo the code. */
 async function writeTests($: EngineInterface, root: string, start: Task, commands: string[], signal?: AbortSignal): Promise<Task> {
   const none = { files: [], hash: '', missing: [], untestable: [], isRed: null }
@@ -154,27 +176,33 @@ async function writeTests($: EngineInterface, root: string, start: Task, command
   const touched = [...after].filter(([file, value]) => before.get(file) !== value).map(([file]) => file)
   const judged = judgeTests(run, start.criteria.length, touched)
   const stray = touched.filter(file => !judged.files.includes(file))
-  const isRed = judged.files.length > 0 ? (await runChecks($, root, commands)).some(one => !one.ok) : null
+  let problem = judged.problem
+  let isRed: boolean | null = null
+  if (!problem) {
+    isRed = (await runChecks($, root, commands)).some(one => !one.ok)
+    if (!isRed) problem = 'every check passed before the code existed, so the new tests prove nothing'
+    else if (!(await picksUp($, root, judged.files, commands))) problem = 'the test command does not run the files the tester wrote'
+  }
 
   return {
     ...start,
     note: '',
     files: [...new Set([...start.files, ...judged.files])],
-    team: [...start.team, { role: 'tester', model, what: 'tests', seconds: run.seconds, ok: !judged.problem }],
+    team: [...start.team, { role: 'tester', model, what: 'tests', seconds: run.seconds, ok: !problem }],
     hard: stray.length > 0 ? [...start.hard, `tester changed non-test files: ${stray.join(', ')}`] : start.hard,
-    tests: { ...judged, hash: await snapshot($, root, judged.files), isRed },
+    tests: { ...judged, problem, hash: await snapshot($, root, judged.files), weight: await weigh($, root, judged.files), isRed },
   }
 }
 
 function testsReport(task: Task): string {
   const tests = task.tests
   if (!tests) return ''
-  if (tests.problem) return `No independent tests: ${tests.problem}. The task will stop at 99%.`
+  if (tests.problem) return `Tests not proven: ${tests.problem}. The task will stop at 99%.`
 
   return [
     `Tests written first: ${tests.files.join(', ')}`,
-    tests.isRed === false ? 'Warning: every check passed before the code existed, so these tests may prove nothing.' : 'They fail before the code, as expected.',
-    tests.missing.length > 0 ? `Criteria with no test: ${tests.missing.join(', ')}` : '',
+    'They fail before the code, and the test command runs them.',
+    tests.missing.length > 0 ? `Criteria with no test: ${tests.missing.join(', ')}. The task will stop at 99%.` : '',
     ...tests.untestable.map(text => `No test can show criterion ${text}`),
   ]
     .filter(Boolean)
@@ -486,6 +514,10 @@ async function review($: EngineInterface, root: string, task: Task, signal?: Abo
     verdict.notes.push(...findings.notes)
   }
 
+  const weight = task.tests?.weight
+  if (weight && isWeaker(weight, await weigh($, root, task.tests!.files))) {
+    verdict.blocking.push('the tester\'s tests now check less than when it wrote them (removed or skipped)')
+  }
   const passed = isPass(verdict, task.criteria.length)
   const next: Task = {
     ...task,

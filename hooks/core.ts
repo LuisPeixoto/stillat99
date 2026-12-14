@@ -24,7 +24,8 @@ export function percent(task: Task): number {
   if (!task.checks?.passed) return 70
 
   // No checks, or a bug never seen failing, can never reach 100.
-  const checked = task.checks.isSkipped || isUnproven(task) || task.tests?.problem ? 84 : 85
+  const untrusted = !!task.tests?.problem || !!task.tests?.missing.length
+  const checked = task.checks.isSkipped || isUnproven(task) || untrusted ? 84 : 85
   if (!task.review) return checked
   if (task.review.passed) return checked + 15
   const share = Math.floor((15 * metCount(task)) / Math.max(1, task.criteria.length))
@@ -39,7 +40,9 @@ export function status(task: Task): string {
 
     if (task.checks?.isSkipped) return 'done, no automatic checks'
 
-    return task.tests?.problem ? 'done, no independent tests' : 'done'
+    if (task.tests?.problem) return 'done, tests not proven'
+
+    return task.tests?.missing.length ? 'done, some criteria untested' : 'done'
   }
   if (!task.isPlanned) return 'exploring'
   if (!task.isApproved) return 'waiting for your ok'

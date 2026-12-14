@@ -108,6 +108,15 @@ const TEST_PATH = /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[a-z]+$|
 
 export const isTestFile = (path: string) => TEST_PATH.test(path)
 
+export const testWeight = (text: string) => ({
+  checks: text.match(/\b(test|it)\s*\(|\bassert\w*|\bexpect\s*\(|#\[test\]|\bfunc Test|\bdef test_|\bXCTAssert\w*/g)?.length ?? 0,
+  skips: text.match(/\.(skip|only|todo)\b|\bxit\s*\(|@(Ignore|Disabled)|#\[ignore\]|mark\.skip|\bt\.Skip\(/g)?.length ?? 0,
+})
+
+/** Fewer checks or more skips than the tester left. Gutted assertions are for the verifier to catch. */
+export const isWeaker = (before: ReturnType<typeof testWeight>, after: ReturnType<typeof testWeight>) =>
+  after.checks < before.checks || after.skips > before.skips
+
 export function testerPrompt(task: Task): string {
   return [
     `Request:\n${task.request}`,

@@ -24,6 +24,8 @@ export type Tests = {
   files: string[]
   /** Of those files as the tester left them, so later edits show. */
   hash: string
+  /** How much they checked then, so weakening shows. */
+  weight?: { checks: number; skips: number }
   /** Criteria with no test and no reason given. */
   missing: number[]
   untestable: string[]
