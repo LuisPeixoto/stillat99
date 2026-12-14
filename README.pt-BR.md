@@ -5,10 +5,21 @@
 Plugin do Claude Code que conduz uma tarefa do começo ao fim e mostra a porcentagem de conclusão
 acima do campo de digitação. O número é calculado a partir de provas; o modelo não escreve esse valor.
 
+> Versão inicial: ainda não foi medida em projetos reais.
+
+## Instalação
+
+No campo de digitação de uma sessão do Claude Code no terminal (2.1.287 ou mais novo):
+
+```
+/plugin install stillat99 --marketplace LuisPeixoto/stillat99
+```
+
+Responda `y` para adicionar o marketplace e escolha o escopo.
+
 ## Uso
 
 ```
-claude --plugin-dir /caminho/para/stillat99
 /stillat99:start adicionar um botão salvar na tela de cliente
 /stillat99:debug o botão salvar perde o nome digitado
 ```
@@ -72,3 +83,7 @@ Ideias, não código, de [superpowers](https://github.com/obra/superpowers),
 [claude-mem](https://github.com/thedotmack/claude-mem),
 [context-mode](https://github.com/mksglu/context-mode) e
 [impeccable](https://github.com/pbakaus/impeccable).
+
+## Licença
+
+MIT. Veja [LICENSE](LICENSE).

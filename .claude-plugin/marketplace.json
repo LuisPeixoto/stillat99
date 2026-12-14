@@ -1,0 +1,13 @@
+{
+  "name": "stillat99",
+  "owner": {
+    "name": "Luis Peixoto"
+  },
+  "plugins": [
+    {
+      "name": "stillat99",
+      "source": "./"
+    }
+  ],
+  "description": "Runs a task with a team of agents and a completion percentage that needs proof."
+}
