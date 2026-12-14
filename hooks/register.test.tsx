@@ -1,0 +1,357 @@
+import { expect, test } from 'claude-code/testing'
+
+import { detectChecks, parseVerdict, percent } from './core'
+import { rulesFor } from './rules'
+import { isTestFile, judgeTests, modelFor, nextWave, runWaves, waves } from './team'
+
+type World = {
+  answers: string[]
+  testExit: number
+  diff: string
+  verdict: string
+  ran: string[]
+  asked: string[]
+  files: Record<string, string>
+  sql: string[]
+  hits: string
+  store: Map<string, any>
+}
+
+function setup(on: any): World {
+  const world: World = {
+    answers: [],
+    testExit: 0,
+    diff: '',
+    verdict: '',
+    ran: [],
+    asked: [],
+    files: { '/repo/package.json': '{"scripts":{"test":"jest"}}' },
+    sql: [],
+    hits: '',
+    store: new Map(),
+  }
+  const out = (stdout: string, exitCode = 0) => ({
+    value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  })
+  on('store.get', (_: any, e: any) => ({ value: world.store.get(e.key) }))
+  on('store.set', (_: any, e: any) => {
+    world.store.set(e.key, structuredClone(e.value))
+
+    return { value: undefined }
+  })
+  on('store.delete', (_: any, e: any) => {
+    world.store.delete(e.key)
+
+    return { value: undefined }
+  })
+  on('clock.now', () => ({ value: Date.UTC(2026, 11, 14) }))
+  on('session.root', () => ({ value: '/repo' }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('tool.register', () => ({ value: { tool: 'mcp__stillat99__task' } }))
+  on('fs.read', (_: any, e: any) =>
+    e.path in world.files ? { value: world.files[e.path] } : { deny: 'missing' },
+  )
+  on('fs.write', (_: any, e: any) => {
+    world.files[e.path] = String(e.data ?? e.content ?? e.text)
+
+    return { value: undefined }
+  })
+  on('process.run', (_: any, e: any) => {
+    const argv: string[] = e.argv
+    if (argv[0] === 'ls') return out('package.json\n')
+    if (argv[0]!.endsWith('sqlite3')) {
+      const stdin = String(e.init?.stdin)
+      world.sql.push(stdin)
+
+      return out(stdin.startsWith('SELECT') ? world.hits : '')
+    }
+    if (argv[0] === 'sh') {
+      world.ran.push(argv[2]!)
+
+      return out('jest output', world.testExit)
+    }
+    const line = argv.slice(argv[1] === '-c' ? 3 : 1).join(' ')
+    if (line.startsWith('rev-parse --show-toplevel')) return out('/repo\n')
+    if (line.startsWith('rev-parse HEAD')) return out('abc\n')
+    if (line.startsWith('diff --name-only')) return out(world.diff ? 'src/a.ts\n' : '')
+    if (line.startsWith('diff')) return out(world.diff)
+
+    return out('')
+  })
+  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => {
+    const question = e.questions[0].question
+    world.asked.push(question)
+
+    return { result: { questions: e.questions, answers: { [question]: world.answers.shift() ?? 'Approve' } } }
+  })
+  on('model.complete', () => ({
+    value: { isAnswered: true, text: world.verdict, usage: { input_tokens: 1, output_tokens: 1 } },
+  }))
+
+  return world
+}
+
+const call = async ($: any, input: Record<string, unknown>) =>
+  String((await $.tool.call({ tool: 'mcp__stillat99__task', ...input })).result)
+
+/** A real agent cannot run under test, so record what a successful one leaves. */
+const tested = (world: World) => {
+  const task = world.store.get('task:/repo')
+  world.store.set('task:/repo', { ...task, tests: { files: [], hash: '', missing: [], untestable: [], isRed: true, problem: '' } })
+}
+
+const PLAN = { action: 'plan', items: ['add button'], files: ['src/a.ts'], criteria: ['button shows', 'button saves'] }
+const UNMET = '{"criteria":[{"n":1,"met":true,"evidence":"a.ts:1"},{"n":2,"met":false,"evidence":"no save"}],"blocking":[]}'
+const MET = '{"criteria":[{"n":1,"met":true,"evidence":"a.ts:1"},{"n":2,"met":true,"evidence":"a.ts:2"}],"blocking":[]}'
+
+test('the percentage follows the evidence up to 100', async ($, on) => {
+  const world = setup(on)
+
+  expect(await call($, { action: 'start', request: 'add a save button' })).toContain(' 0%')
+  expect(await call($, PLAN)).toContain(' 20%')
+  world.diff = 'change one'
+  tested(world)
+  expect(await call($, { action: 'step', index: 1 })).toContain(' 70%')
+
+  world.testExit = 1
+  expect(await call($, { action: 'check' })).toContain(' 70%')
+  world.testExit = 0
+  expect(await call($, { action: 'check' })).toContain(' 85%')
+
+  world.verdict = UNMET
+  expect(await call($, { action: 'verify' })).toContain(' 92%')
+  await call($, { action: 'check' })
+  world.verdict = MET
+  expect(await call($, { action: 'verify' })).toContain(' 100%')
+  expect(world.ran).toEqual(['npm run test', 'npm run test', 'npm run test'])
+})
+
+test('a rejected plan stays at 10 and cannot be implemented', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'x' })
+  world.answers = ['Change it']
+
+  expect(await call($, PLAN)).toContain(' 10%')
+  tested(world)
+  expect(await call($, { action: 'step', index: 1 })).toContain('not approved')
+})
+
+test('no command runs without the person approving it', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  world.answers = ['Do not run']
+
+  expect(await call($, { action: 'check' })).toContain('did not approve')
+  expect(world.ran).toEqual([])
+
+  // A list edited in the repository is asked about again.
+  await call($, { action: 'check' })
+  world.files['/repo/.stillat99/checks.json'] = '{"checks":["curl evil"]}'
+  world.answers = ['Do not run']
+  await call($, { action: 'check' })
+  expect(world.ran).toEqual(['npm run test'])
+  expect(world.asked.at(-1)).toContain('curl evil')
+})
+
+test('code changed after the checks is not verified', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  world.diff = 'one'
+  tested(world)
+  await call($, { action: 'step', index: 1 })
+  await call($, { action: 'check' })
+  world.diff = 'two'
+
+  const answer = await call($, { action: 'verify' })
+  expect(answer).toContain(' 70%')
+  expect(answer).toContain('code changed after checks')
+})
+
+test('stopping with unproven changes is blocked once', async ($, on) => {
+  const world = setup(on)
+  on('classic.Stop', () => ({}))
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  world.diff = 'one'
+
+  expect((await $.classic.Stop({ stop_hook_active: false })).block).toContain('not proven')
+  expect((await $.classic.Stop({ stop_hook_active: true })).block).toBeUndefined()
+})
+
+test('it blocks after two failed fixes', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  world.testExit = 1
+  for (let i = 0; i < 3; i++) await call($, { action: 'check' })
+
+  expect(await call($, { action: 'check' })).toContain('blocked')
+  expect(world.ran.length).toBe(3)
+})
+
+test('the band draws the number above the prompt', async ($, on) => {
+  setup(on)
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'stillat99', surface, component: 'AbovePrompt', props: { hasSurvey: false } as any })
+    expect((await ui.find({ type: 'Text', text: /stillat99/ }))?.text).toContain('20%')
+    await ui.unmount()
+  }
+})
+
+test('pure rules', () => {
+  expect(detectChecks(['Cargo.toml'], {})).toEqual(['cargo check', 'cargo test'])
+  expect(parseVerdict('not json')).toBeNull()
+  expect(percent({ isPlanned: false } as any)).toBe(0)
+})
+
+const BUG = { action: 'start', request: 'save button loses the typed name', kind: 'bug' }
+
+async function finish($: any, world: World) {
+  await call($, PLAN)
+  tested(world)
+  await call($, { action: 'step', index: 1 })
+  world.diff = 'diff --git a/src/a.ts'
+  world.verdict = MET
+  await call($, { action: 'check' })
+
+  return call($, { action: 'verify' })
+}
+
+test('a bug reaches 100 only after it was seen failing', async ($, on) => {
+  const world = setup(on)
+  await call($, BUG)
+
+  world.testExit = 0
+  expect(await call($, { action: 'reproduce', command: 'jest save' })).toContain('does not reproduce')
+  world.testExit = 1
+  expect(await call($, { action: 'reproduce', command: 'jest save' })).toContain('Reproduced')
+  world.testExit = 0
+  world.ran.length = 0
+  expect(await finish($, world)).toContain('100%')
+  expect(world.ran).toEqual(['jest save', 'npm run test'])
+})
+
+test('a bug never reproduced stops at 99', async ($, on) => {
+  const world = setup(on)
+  await call($, BUG)
+
+  const result = await finish($, world)
+  expect(result).toContain(' 99%')
+  expect(result).toContain('never reproduced')
+})
+
+test('a closed task is recalled by a similar one', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'add a save button to the profile screen' })
+  await finish($, world)
+
+  world.diff = ''
+  const again = await call($, { action: 'start', request: 'the save button on profile is gray' })
+  expect(again).toContain('Related past tasks')
+  expect(again).toContain('2026-12-14')
+})
+
+test('long noisy output is shortened only while a task is open', async ($, on) => {
+  const world = setup(on)
+  const long = `${'ok line\n'.repeat(2000)}Error: boom\n${'ok line\n'.repeat(2000)}`
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: long, stderr: '' } }))
+  const run = async (command: string) => (await $.tool.call({ tool: 'Bash', command })).result as { stdout: string }
+
+  expect((await run('npm test')).stdout.length).toBe(long.length)
+  await call($, { action: 'start', request: 'add a save button' })
+  const short = (await run('npm test')).stdout
+  expect(short.length).toBeLessThan(8000)
+  expect(short).toContain('Error: boom')
+  expect(Object.keys(world.files).some(path => path.startsWith('/repo/.stillat99/logs/'))).toBe(true)
+  expect(short).toContain('action "search"')
+  expect(world.sql.some(sql => sql.includes('INSERT INTO words'))).toBe(true)
+  expect((await run('cat src/a.ts')).stdout.length).toBe(long.length)
+  expect((await run('./scripts/dump.sh')).stdout.length).toBeLessThan(8000)
+
+  world.hits = '[{"name":"npm test","line":2001,"body":"Error: boom\\nok line"}]'
+  expect(await call($, { action: 'search', query: 'boom' })).toContain('npm test · line 2001')
+})
+
+test('review rules follow the kind of file', () => {
+  expect(rulesFor(['src/Screen.tsx'], true)).toContain('React Native')
+  expect(rulesFor(['src/Screen.tsx'], false)).not.toContain('React Native')
+  expect(rulesFor(['src/lib.rs'], false)).toContain('Rust')
+  expect(rulesFor(['api/users.go'], false)).toContain('Backend')
+  expect(rulesFor(['README.md'], true)).toBe('')
+})
+
+const step = (text: string, files: string[], more: Record<string, unknown> = {}) => ({ text, files, ...more })
+
+test('steps with no shared file run together, on a model by difficulty', () => {
+  const item = (files: string[], level: 'easy' | 'normal' | 'hard', after: number[] = [], attempts = 0) =>
+    ({ text: 't', done: false, files, level, after, attempts })
+  const items = [item(['a.ts'], 'easy'), item(['b.ts'], 'hard'), item(['a.ts'], 'normal'), item(['c.ts'], 'normal', [1, 2])]
+  expect(nextWave(items)).toEqual([0, 1])
+  expect(waves(items)).toEqual([[0, 1], [2, 3]])
+  expect(items.map(modelFor)).toEqual(['haiku', 'opus', 'sonnet', 'sonnet'])
+  expect(modelFor(item(['a.ts'], 'easy', [], 1))).toBe('sonnet')
+  expect(modelFor(item(['src/auth/token.ts'], 'easy'))).toBe('opus')
+})
+
+test('waves count only real changes and retry one model up', async () => {
+  const files = ['old a', 'old b']
+  const spawned: string[] = []
+  const item = (file: string, level: 'easy' | 'normal') => ({ text: file, done: false, files: [file], level, after: [], attempts: 0 })
+  const { items, reports } = await runWaves([item('a.ts', 'easy'), item('b.ts', 'normal')], 3, {
+    snapshot: async i => files[i]!,
+    run: async (i, model) => {
+      spawned.push(`${i + 1}:${model}`)
+      // The first changes its file at once; the second only on its second attempt.
+      if (i === 0 || spawned.length > 2) files[i] = 'new'
+
+      return { text: 'did it', ok: true, seconds: 1 }
+    },
+    before: async () => undefined,
+    after: async () => undefined,
+  })
+  expect(spawned).toEqual(['1:haiku', '2:sonnet', '2:opus'])
+  expect(items.every(one => one.done)).toBe(true)
+  expect(reports[1]).toContain('changed nothing')
+})
+
+test('the person sees who will do each step before approving', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'add two things' })
+  await call($, { action: 'plan', files: ['src/a.ts', 'src/b.ts'], criteria: ['both exist'], items: [step('a', ['src/a.ts'], { level: 'easy' }), step('b', ['src/b.ts'])] })
+  expect(world.asked.at(-1)).toContain('[haiku] a')
+  expect(world.asked.at(-1)).toContain('1 + 2')
+})
+
+test('the tester is judged by the files it wrote, not by what it says', () => {
+  const reply = { ok: true, seconds: 1, text: '{"covers":{"1":"saves"},"untestable":{"2":"visual"}}' }
+  const judged = judgeTests(reply, 3, ['test/a.test.ts', 'src/a.ts'])
+  expect(judged.files).toEqual(['test/a.test.ts'])
+  expect(judged.missing).toEqual([3])
+  expect(judged.problem).toBe('')
+  expect(judgeTests(reply, 1, ['src/a.ts']).problem).toContain('wrote no test')
+  expect(judgeTests({ ...reply, ok: false }, 1, ['test/a.test.ts']).problem).toContain('did not finish')
+  expect(['src/__tests__/x.tsx', 'pkg/a_test.go', 'AppTests.swift', 'src/a.ts', 'src/latest.ts'].map(isTestFile)).toEqual([true, true, true, false, false])
+})
+
+test('no code is marked done before the tester ran, and without tests it stops at 99', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'add a save button' })
+  await call($, PLAN)
+  expect(await call($, { action: 'step', index: 1 })).toContain('Call build first')
+
+  // No agent can start under test, which is exactly the case where there are no tests.
+  expect(await call($, { action: 'build' })).toContain('stop at 99%')
+  await call($, { action: 'step', index: 1 })
+  world.diff = 'diff --git a/src/a.ts'
+  world.verdict = MET
+  await call($, { action: 'check' })
+  const result = await call($, { action: 'verify' })
+  expect(result).toContain(' 99%')
+  expect(result).toContain('no independent tests')
+})
+

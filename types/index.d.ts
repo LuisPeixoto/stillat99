@@ -1,0 +1,63 @@
+export type Level = 'easy' | 'normal' | 'hard'
+export type Item = {
+  text: string
+  done: boolean
+  level: Level
+  files: string[]
+  /** Numbers (from 1) of the steps that must finish first. */
+  after: number[]
+  attempts: number
+}
+/** An agent that ran, for the person to see who did what. */
+export type Member = { role: string; model: string; what: string; seconds: number; ok: boolean }
+export type CheckRun = { command: string; ok: boolean; tail: string }
+export type Verdict = {
+  criteria: { n: number; met: boolean; evidence: string }[]
+  blocking: string[]
+  outOfScope: string[]
+  notes: string[]
+}
+/** A closed task, kept to inform later ones. */
+export type Past = { date: string; request: string; files: string[]; hard: string[] }
+/** What the tester agent left behind. */
+export type Tests = {
+  files: string[]
+  /** Of those files as the tester left them, so later edits show. */
+  hash: string
+  /** Criteria with no test and no reason given. */
+  missing: number[]
+  untestable: string[]
+  /** Did a check fail before the code was written? null: not run. */
+  isRed: boolean | null
+  /** Why there is no independent test, when there is none. */
+  problem: string
+}
+export type Task = {
+  kind: 'change' | 'bug'
+  /** A command that failed before the fix; it must pass after it. */
+  repro: { command: string; tail: string } | null
+  /** What went wrong on the way, for the next task that comes near. */
+  hard: string[]
+  team: Member[]
+  tests: Tests | null
+  request: string
+  baseSha: string
+  dirtyAtStart: string[]
+  startFingerprint: string
+  criteria: string[]
+  files: string[]
+  items: Item[]
+  isPlanned: boolean
+  isApproved: boolean
+  isClosed: boolean
+  checks: { runs: CheckRun[]; passed: boolean; isSkipped: boolean; fingerprint: string } | null
+  review: { verdict: Verdict; passed: boolean; fingerprint: string } | null
+  fails: { checks: number; review: number }
+  note: string
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    stillat99: { task: Task | null; isEngaged: boolean }
+  }
+}
