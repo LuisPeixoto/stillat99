@@ -11,10 +11,21 @@ stillat99 ▓▓▓▓▓▓▓░░░ 70% · checks failed (fix 1 of 2) · it
 
 Português: [README.pt-BR.md](README.pt-BR.md)
 
+> Early version: it has not been benchmarked on real projects yet.
+
+## Install
+
+At the prompt of a Claude Code terminal session (2.1.287 or later):
+
+```
+/plugin install stillat99 --marketplace LuisPeixoto/stillat99
+```
+
+Answer `y` to add the marketplace, then choose a scope.
+
 ## Use
 
 ```
-claude --plugin-dir /path/to/stillat99
 /stillat99:start add a save button to the client screen
 /stillat99:debug the save button loses the typed name
 ```
@@ -88,3 +99,7 @@ Ideas, not code, from [superpowers](https://github.com/obra/superpowers) (debugg
 discipline), [claude-mem](https://github.com/thedotmack/claude-mem) (small index of past work first),
 [context-mode](https://github.com/mksglu/context-mode) (keep large output out of the context) and
 [impeccable](https://github.com/pbakaus/impeccable) (checking interfaces for missing states).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
