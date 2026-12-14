@@ -39,10 +39,11 @@ The plugin, not the model, starts the agents and picks each one's model.
 | scout | looking for where a change belongs, up to 3 at once | Haiku |
 | tester | always, before any code: writes the tests from your criteria; if it cannot, the task stops at 99% | Sonnet; Opus for sensitive files |
 | worker | one per plan step, at the same time when steps share no file (up to 3) | by difficulty: Haiku, Sonnet, Opus; one up after a failure; Opus for sensitive files |
-| reviewer | when 3 or more files changed, a step was hard, or files are sensitive | Sonnet; two Opus passes for sensitive files |
+| reviewer | when 3 or more code files changed (tests not counted), a step was hard, or files are sensitive | Sonnet; two Opus passes for sensitive files |
 | architect | a design decision with several reasonable answers | Opus |
 
 A plan with one step is implemented without workers. A step counts only if its files really changed.
+Workers can only write the files of their step, and the tester only test files.
 
 ## What it does beyond the number
 
@@ -66,7 +67,9 @@ A plan with one step is implemented without workers. A step counts only if its f
 | 85% | your build, type and test commands pass, and the reproduction if it is a bug |
 | 100% | a separate model, which saw only the diff, finds every criterion met |
 
-A project with no check commands, or a bug never reproduced, stops at 99%. Editing code after a check throws that evidence away.
+These stop at 99%: a project with no check commands, a bug never reproduced, tests that pass before
+the code exists or that the test command does not run, and a criterion with no test. Removing or
+skipping one of the tester's checks fails verification. Editing code after a check throws that evidence away.
 After two failed fixes the task blocks until you allow more.
 
 It measures finished steps, not time left.

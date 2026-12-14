@@ -33,10 +33,11 @@ Quem inicia os agentes e escolhe o modelo de cada um é o plugin, não o modelo.
 | scout | procurar onde a mudança entra, até 3 ao mesmo tempo | Haiku |
 | tester | sempre, antes do código: escreve os testes a partir dos critérios; se não conseguir, a tarefa para em 99% | Sonnet; Opus em área sensível |
 | worker | um por passo do plano, ao mesmo tempo quando não há arquivo em comum (até 3) | pela dificuldade: Haiku, Sonnet, Opus; sobe um nível se falhar; Opus em área sensível |
-| reviewer | 3 ou mais arquivos mudados, passo difícil ou arquivo sensível | Sonnet; duas passagens em Opus se sensível |
+| reviewer | 3 ou mais arquivos de código mudados (testes não contam), passo difícil ou arquivo sensível | Sonnet; duas passagens em Opus se sensível |
 | architect | decisão de desenho com várias respostas razoáveis | Opus |
 
 Plano de um passo só é feito sem workers. Um passo só conta se os arquivos dele mudaram de fato.
+Workers só escrevem nos arquivos do próprio passo, e o tester só em arquivos de teste.
 
 ## O que faz além do número
 
@@ -61,7 +62,9 @@ Plano de um passo só é feito sem workers. Um passo só conta se os arquivos de
 | 85% | build, tipos e testes passam, e a reprodução se for bug |
 | 100% | outro modelo, que só vê o diff, confirma todos os critérios |
 
-Projeto sem comandos de verificação, ou bug nunca reproduzido, para em 99%. Editar código depois da checagem descarta a prova.
+Param em 99%: projeto sem comandos de verificação, bug nunca reproduzido, testes que passam antes do
+código existir ou que o comando de teste não roda, e critério sem teste. Apagar ou pular uma checagem
+do tester reprova a verificação. Editar código depois da checagem descarta a prova.
 Depois de duas correções sem sucesso a tarefa bloqueia até você liberar.
 
 Mede etapas concluídas, não tempo restante.
