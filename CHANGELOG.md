@@ -3,6 +3,12 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-12-15
+
+### Fixed
+- The bar above the prompt kept the number of a finished task (for example 99% or 100%) over all the work
+  that came after it. A closed task now leaves the bar at the next prompt. An open task stays.
+
 ## [0.9.0] - 2026-12-15
 
 ### Added

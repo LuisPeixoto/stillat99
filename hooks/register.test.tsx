@@ -211,6 +211,36 @@ test('the band draws the number above the prompt', async ($, on) => {
   }
 })
 
+test('a finished task leaves the bar at the next prompt', async ($, on) => {
+  const world = setup(on)
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  await call($, { action: 'start', request: 'x' })
+  expect(await finish($, world)).toContain('100%')
+
+  const bar = async () => {
+    const ui = await $.ui.mount({ plugin: 'stillat99', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false } as any })
+    const found = await ui.find({ type: 'Text', text: /stillat99 ▓/ })
+    await ui.unmount()
+
+    return found?.text
+  }
+  expect(await bar()).toContain('100%')
+  await $.prompt.submit({ text: 'something else', wait: false, origin: { kind: 'composer' } })
+  expect(await bar()).toBeUndefined()
+})
+
+test('an open task stays on the bar when the next prompt comes', async ($, on) => {
+  setup(on)
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  await $.prompt.submit({ text: 'continue', wait: false, origin: { kind: 'composer' } })
+
+  const ui = await $.ui.mount({ plugin: 'stillat99', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false } as any })
+  expect((await ui.find({ type: 'Text', text: /stillat99 ▓/ }))?.text).toContain('20%')
+  await ui.unmount()
+})
+
 test('pure rules', () => {
   expect(detectChecks(['Cargo.toml'], {})).toEqual(['cargo check', 'cargo test'])
   expect(parseVerdict('not json')).toBeNull()

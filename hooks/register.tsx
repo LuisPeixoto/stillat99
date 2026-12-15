@@ -950,6 +950,14 @@ export const register: Register = on => {
     }
   })
 
+  // A finished task was reported when it closed. Keeping it on the bar would show its old number over the next work.
+  on('prompt.submit', async ($, e, next) => {
+    const shown = await read($, view)
+    if (shown?.isClosed) await update($, view, () => null)
+
+    return next(e)
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const task = await read($, view)
     if (!task || e.props.hasSurvey) return next(e)
