@@ -2,6 +2,7 @@
 name: architect
 description: Use only for a design decision with several reasonable answers or high cost if wrong (data model, concurrency, money, security). Read-only; returns one recommendation.
 model: opus
+effort: high
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -29,10 +29,16 @@ on your own.
    question at a time before planning. Never ask what the project already answers.
 5. **`plan`.** First show the plan in chat, short. Then call with:
    - `items`: small steps, each checkable, with no "handle errors" or "as needed" placeholders. Give
-     each `{text, level, files, after}`. `level`: `easy` (mechanical, follows an existing pattern),
-     `normal`, or `hard` (judgement, concurrency, money, security). Split by file so steps can run at
-     the same time, and use `after` (step numbers) only for a real dependency. Name the functions and
-     signatures in the step text. Plan no step for writing tests: the tester does that.
+     each `{text, level, files, context, after}`. Each step is carried by its own agent, and `level` picks
+     its model and effort: `trivial` (text, a constant, a rename: Haiku, low effort), `easy` (follows a
+     pattern that already exists: Haiku, high), `normal` (Sonnet, medium) or `hard` (judgement, concurrency,
+     money, security: Opus, high). Aim for steps of up to 3 files, with no file in two steps, so they run
+     at the same time; a plan that puts many files in one step, or lists steps with no files, is sent
+     back once. Use `after` (step numbers) only when a step needs the finished code of another, not when
+     it only needs its signature: write the signature in the step text instead, and the two run together.
+     Put in `context` what you already found for that step (`path:line`, the pattern to copy) so its
+     agent does not search again. Plan no step for writing tests: the tester does that. A plan of one
+     small step stays with you: an agent for it would cost more than it saves.
    - `files`: every file you expect to change
    - `criteria`: observable conditions taken from the request, nothing the person did not ask for
    The tool runs the check commands first, to know what already fails, then asks the person. Do not edit

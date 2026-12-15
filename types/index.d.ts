@@ -1,15 +1,27 @@
-export type Level = 'easy' | 'normal' | 'hard'
+export type Level = 'trivial' | 'easy' | 'normal' | 'hard'
 export type Item = {
   text: string
   done: boolean
   level: Level
   files: string[]
+  /** What exploring already found for this step (paths, patterns to copy), so its agent need not search again. */
+  context: string
   /** Numbers (from 1) of the steps that must finish first. */
   after: number[]
   attempts: number
 }
 /** An agent that ran, for the person to see who did what. */
-export type Member = { role: string; model: string; what: string; seconds: number; ok: boolean }
+export type Member = {
+  role: string
+  model: string
+  /** How hard it was asked to think. */
+  effort?: string
+  what: string
+  seconds: number
+  ok: boolean
+  /** Estimated US dollars at API prices; absent when the engine did not report it. */
+  cost?: number
+}
 export type CheckRun = {
   command: string
   ok: boolean
@@ -53,6 +65,8 @@ export type Task = {
   team: Member[]
   tests: Tests | null
   baseline: Baseline
+  /** The plan was already sent back once to be split further; it is never sent back twice. */
+  wasSplitAsked: boolean
   request: string
   baseSha: string
   dirtyAtStart: string[]

@@ -5,8 +5,8 @@ import type { Baseline, CheckRun, Item, Level, Member, Past, Task } from '../typ
 import { MAX_FIXES, barText, detectChecks, errorLines, hash, isBlocked, isOldFailure, isPass, isSensitive, isTestCommand, outOfPlan, parseVerdict, percent } from './core'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
-import { MAX_PARALLEL, fenceDenial, isTestFile, isWeaker, judgeTests, modelFor, parseFindings, reviewPrompt, runWaves, teamTable, testWeight, testerPrompt, waves, workerPrompt } from './team'
-import type { Fence, Run } from './team'
+import { MAX_PARALLEL, assign, fenceDenial, isTestFile, isWeaker, judgeTests, label, parseAgent, parseFindings, reviewPrompt, reviewerPick, runSteps, splitAdvice, teamTable, testWeight, testerPick, testerPrompt, waves, workerPrompt } from './team'
+import type { Fence, Rung, Run } from './team'
 import { PROBE_SQL, SQLITE_ARGS, SQLITE_CANDIDATES, formatHits, indexSql, searchSql } from './search'
 import { OUTPUT_LIMIT, isCuttable, trimOutput } from './trim'
 
@@ -24,7 +24,7 @@ type Input = {
   request?: string
   criteria?: string[]
   files?: string[]
-  items?: (string | { text: string; level?: string; files?: string[]; after?: number[] })[]
+  items?: (string | { text: string; level?: string; files?: string[]; context?: string; after?: number[] })[]
   index?: number
   commands?: string[]
   kind?: string
@@ -75,7 +75,8 @@ async function load($: EngineInterface, root: string): Promise<Task | null> {
     tests: saved.tests ?? null,
     baseline: saved.baseline ?? {},
     hard: saved.hard ?? [],
-    items: saved.items.map(item => ({ ...item, level: item.level ?? 'normal', files: item.files ?? [], after: item.after ?? [], attempts: item.attempts ?? 0 })),
+    wasSplitAsked: saved.wasSplitAsked ?? false,
+    items: saved.items.map(item => ({ ...item, level: item.level ?? 'normal', files: item.files ?? [], context: item.context ?? '', after: item.after ?? [], attempts: item.attempts ?? 0 })),
   }
 }
 
@@ -85,12 +86,13 @@ const relative = (root: string, file: string) =>
 /** Text items have no files of their own, so they run one after the other. */
 function toItem(root: string, raw: NonNullable<Input['items']>[number], i: number, old: readonly Item[]): Item {
   const spec = typeof raw === 'string' ? { text: raw, after: i > 0 ? [i] : [] } : raw
-  const level: Level = spec.level === 'easy' || spec.level === 'hard' ? spec.level : 'normal'
+  const level: Level = spec.level === 'trivial' || spec.level === 'easy' || spec.level === 'hard' ? spec.level : 'normal'
 
   return {
     text: spec.text,
     level,
     files: (('files' in spec && spec.files) || []).map(file => relative(root, file)),
+    context: ('context' in spec && spec.context?.trim()) || '',
     // Only earlier steps can be waited for, which rules out cycles.
     after: (spec.after ?? []).filter(n => Number.isInteger(n) && n >= 1 && n <= i),
     done: old.some(item => item.done && item.text === spec.text),
@@ -104,13 +106,46 @@ const AGENT_WAIT_SECONDS = 900
 // What each running agent may write, by id.
 const fences = new Map<string, Fence & { root: string }>()
 
+// Agent types that carry an effort, as registered at session start. Without one, the plain type runs.
+const variants = new Set<string>()
+const ROLES = ['worker', 'tester', 'reviewer']
+const EFFORTS = ['low', 'medium', 'high']
+
+/** `$.agent.spawn` takes no effort, so each role is registered once per effort from its own agent file. */
+async function registerVariants($: EngineInterface): Promise<void> {
+  for (const role of ROLES) {
+    const base = parseAgent((await readText($, `${$.plugin.root}/agents/${role}.md`)) ?? '')
+    if (!base) continue
+    for (const effort of EFFORTS) {
+      try {
+        await $.agent.register({ name: `${role}-${effort}`, description: base.description, prompt: base.prompt, tools: base.tools, effort })
+        variants.add(`${role}-${effort}`)
+      } catch {
+        continue
+      }
+    }
+  }
+}
+
 /** Starts one agent and waits for its answer. */
-async function runAgent($: EngineInterface, role: string, model: string, what: string, prompt: string, signal?: AbortSignal, fence?: Fence & { root: string }): Promise<Run> {
+async function runAgent($: EngineInterface, role: string, rung: Rung, what: string, prompt: string, signal?: AbortSignal, fence?: Fence & { root: string }): Promise<Run> {
   const started = await $.clock.now()
-  const done = async (text: string, ok: boolean) => ({ text, ok, seconds: Math.round(((await $.clock.now()) - started) / 1000) })
   let id: string | undefined
+  const done = async (text: string, ok: boolean): Promise<Run> => {
+    const run: Run = { text, ok, seconds: Math.round(((await $.clock.now()) - started) / 1000) }
+    try {
+      const info = id ? (await $.agent.list()).find(agent => agent.id === id) : undefined
+      if (typeof info?.cost?.usd === 'number') run.cost = info.cost.usd
+      if (info?.lastRequest?.effort !== undefined) run.effort = String(info.lastRequest.effort)
+    } catch {
+      // The numbers are for the person to read; losing them changes nothing else.
+    }
+
+    return run
+  }
+  const type = variants.has(`${role}-${rung.effort}`) ? `stillat99:${role}-${rung.effort}` : `stillat99:${role}`
   try {
-    const spawned = await $.agent.spawn({ subagentType: `stillat99:${role}`, model, description: what, prompt })
+    const spawned = await $.agent.spawn({ subagentType: type, model: rung.model, description: what, prompt })
     if (spawned.deny !== undefined) return done(`could not start: ${spawned.deny}`, false)
     id = spawned.agentId
   } catch (error) {
@@ -172,10 +207,10 @@ async function writeTests($: EngineInterface, root: string, start: Task, command
   const none = { files: [], hash: '', missing: [], untestable: [], isRed: null }
   if (commands.length === 0) return { ...start, tests: { ...none, problem: 'this project has no command to run tests' } }
 
-  const model = isSensitive(start.files) ? 'opus' : 'sonnet'
-  await save($, root, { ...start, note: `agents running: tester (${model})` })
+  const rung = testerPick(start)
+  await save($, root, { ...start, note: `agents running: tester (${label(rung)})` })
   const before = await contents($, root, start.baseSha)
-  const run = await runAgent($, 'tester', model, 'tests', testerPrompt(start), signal, { role: 'tester', files: [], root })
+  const run = await runAgent($, 'tester', rung, 'tests', testerPrompt(start), signal, { role: 'tester', files: [], root })
   const after = await contents($, root, start.baseSha)
   const touched = [...after].filter(([file, value]) => before.get(file) !== value).map(([file]) => file)
   const judged = judgeTests(run, start.criteria.length, touched)
@@ -194,7 +229,7 @@ async function writeTests($: EngineInterface, root: string, start: Task, command
     ...start,
     note: '',
     files: [...new Set([...start.files, ...judged.files])],
-    team: [...start.team, { role: 'tester', model, what: 'tests', seconds: run.seconds, ok: !problem }],
+    team: [...start.team, { role: 'tester', model: rung.model, effort: run.effort ?? rung.effort, what: 'tests', seconds: run.seconds, ok: !problem, cost: run.cost }],
     hard: stray.length > 0 ? [...start.hard, `tester changed non-test files: ${stray.join(', ')}`] : start.hard,
     tests: { ...judged, problem, hash: await snapshot($, root, judged.files), weight: await weigh($, root, judged.files), isRed },
   }
@@ -229,24 +264,20 @@ async function build($: EngineInterface, root: string, start: Task, offered: str
   if (task.items.length < 2) return `${barText(task)}\n${testsReport(task)}\nOne step: implement it yourself without editing those tests, then call step.`
   const max = Math.min(MAX_PARALLEL, (await $.agent.limits()).concurrent)
   const filesOf = (i: number) => (task.items[i]!.files.length > 0 ? task.items[i]!.files : task.files)
-  const { reports } = await runWaves(
+  const { reports } = await runSteps(
     task.items,
     max,
     {
       snapshot: i => snapshot($, root, filesOf(i)),
-      run: (i, model, items, earlier) =>
-        runAgent($, 'worker', model, `step ${i + 1}`, workerPrompt({ ...task, items: [...items] }, i, earlier), signal, {
+      run: (i, rung, items, earlier) =>
+        runAgent($, 'worker', rung, `step ${i + 1}`, workerPrompt({ ...task, items: [...items] }, i, earlier), signal, {
           role: 'worker',
           // The tester's files are never a worker's to change, even when a step lists them.
           files: filesOf(i).filter(file => !task.tests?.files.includes(file)),
           root,
         }),
-      before: async running => {
-        task = { ...task, note: `agents running: ${running.join(', ')}` }
-        await save($, root, task)
-      },
-      after: async (items, members) => {
-        task = { ...task, items, team: [...task.team, ...members], note: '' }
+      progress: async (items, members, running) => {
+        task = { ...task, items, team: [...task.team, ...members], note: running.length > 0 ? `agents running: ${running.join(', ')}` : '' }
         await save($, root, task)
       },
     },
@@ -515,10 +546,10 @@ async function review($: EngineInterface, root: string, task: Task, signal?: Abo
       : []
   const reviewers = Promise.all(
     lenses.map(async lens => {
-      const model = sensitive ? 'opus' : 'sonnet'
-      const run = await runAgent($, 'reviewer', model, `${lens} review`, reviewPrompt(task, changed, rules, lens), signal)
+      const rung = reviewerPick(sensitive)
+      const run = await runAgent($, 'reviewer', rung, `${lens} review`, reviewPrompt(task, changed, rules, lens), signal)
 
-      return { lens, model, run, findings: run.ok ? parseFindings(run.text) : null }
+      return { lens, rung, run, findings: run.ok ? parseFindings(run.text) : null }
     }),
   )
   const answer = await $.model.complete({
@@ -565,7 +596,7 @@ async function review($: EngineInterface, root: string, task: Task, signal?: Abo
   const passed = isPass(verdict, task.criteria.length)
   const next: Task = {
     ...task,
-    team: [...task.team, ...reviewed.map(({ lens, model, run }) => ({ role: 'reviewer', model, what: lens, seconds: run.seconds, ok: true }))],
+    team: [...task.team, ...reviewed.map(({ lens, rung, run }) => ({ role: 'reviewer', model: rung.model, effort: run.effort ?? rung.effort, what: lens, seconds: run.seconds, ok: true, cost: run.cost }))],
     review: { verdict, passed, fingerprint: task.checks?.fingerprint ?? '' },
     isClosed: passed,
     note: '',
@@ -617,6 +648,7 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
       team: [],
       tests: null,
       baseline: {},
+      wasSplitAsked: false,
       request: input.request.trim(),
       baseSha,
       dirtyAtStart: await changedFiles($, root, baseSha),
@@ -689,11 +721,19 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
       review: null,
       note: wasApproved ? 'plan changed' : '',
     }
+    // Before anything is measured or asked: a plan one agent would carry alone is sent back, once.
+    const advice = task.wasSplitAsked ? null : splitAdvice(items, task.files)
+    if (advice) {
+      task = { ...task, wasSplitAsked: true }
+      await save($, root, task)
+
+      return `Not shown to the person yet. Split it further: ${advice}.\nCall plan again; if the steps really cannot be separated, send the same plan and it goes through.\n${barText(task)}`
+    }
     task = await measure($, root, task)
     await save($, root, task)
     const list = (values: string[]) => values.map((value, i) => `${i + 1}. ${value}`).join('\n')
     const team = items.length > 1 ? `\n\nAgents, in order: ${waves(items).map(wave => wave.map(i => `${i + 1}`).join(' + ')).join(' then ')}` : ''
-    const steps = items.map(item => (items.length > 1 ? `[${modelFor(item)}] ${item.text}` : item.text))
+    const steps = items.map(item => (items.length > 1 ? `[${label(assign(item))}] ${item.text}` : item.text))
     const answer = await confirm(
       $,
       `Approve this plan?\n\nSteps:\n${list(steps)}${team}\n\nFiles:\n${input.files.join('\n')}\n\nDone when:\n${list(input.criteria)}${alreadyFailing(task)}`,
@@ -788,8 +828,9 @@ export const register: Register = on => {
               type: 'object',
               properties: {
                 text: { type: 'string' },
-                level: { type: 'string', enum: ['easy', 'normal', 'hard'] },
+                level: { type: 'string', enum: ['trivial', 'easy', 'normal', 'hard'], description: 'Picks model and effort: trivial haiku low, easy haiku high, normal sonnet medium, hard opus high' },
                 files: { type: 'array', items: { type: 'string' } },
+                context: { type: 'string', description: 'What exploring found for this step: path:line, the pattern to copy. The agent starts from it instead of searching again.' },
                 after: { type: 'array', items: { type: 'integer' } },
               },
               required: ['text'],
@@ -803,6 +844,11 @@ export const register: Register = on => {
         required: ['action'],
       },
     })
+    try {
+      await registerVariants($)
+    } catch {
+      // Without them the plain agent types run, on the session's effort.
+    }
     const root = await findRoot($)
     const task = root ? await load($, root) : null
     await update($, view, () => (task && !task.isClosed ? task : null))
@@ -843,10 +889,10 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // These two are started by the plugin only, so the model is not offered them.
-  on('agent.offer', { agent: 'stillat99:tester' }, () => ({ isOffered: false }))
-  on('agent.offer', { agent: 'stillat99:worker' }, () => ({ isOffered: false }))
-  on('agent.offer', { agent: 'stillat99:reviewer' }, () => ({ isOffered: false }))
+  // Worker, tester and reviewer, with or without an effort, are started by the plugin only.
+  on('agent.offer', async ($, e, next) =>
+    /^stillat99:(tester|worker|reviewer)(-(low|medium|high))?$/.test(e.agent) ? { isOffered: false } : next(e),
+  )
 
   // Noisy output is the largest avoidable cost. Only while a task is open.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {

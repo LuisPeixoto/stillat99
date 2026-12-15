@@ -66,29 +66,36 @@ stillat99 ▓▓▓▓▓▓▓░░░ 70% · checks failed (fix 1 of 2) · it
 Approve this plan?
 
 Steps:
-1. [normal] refund(): deadline, quantities and shipping rules
-2. [easy] refundReceipt(): the receipt text, built on step 1
+1. [haiku · low] src/tax.ts: tax(cents) is 8% of the value, rounded as the project does
+2. [haiku · high] src/installments.ts: installments(cents, n), exact sum, remainder to the first
+3. [haiku · low] src/points.ts: points(cents), one per full R$ 10
+4. [haiku · high] src/summary.ts: summary(cents, n), using the three signatures above
 
-Agents, in order: 1 then 2
+Agents, in order: 1 + 2 + 3 + 4
 
 Done when:
-1. a return is accepted up to day 7 after delivery and refused on day 8
-2. shipping comes back only when every item does
+1. tax(cents) returns 8% of cents rounded with percentOf
+2. installments(10000, 3) = [3334, 3333, 3333]
+3. points(999) = 0, points(1000) = 1, points(2599) = 2
+4. each module has its own test and `npm test` passes
 ```
 
 **The bill of who worked**, at the end:
 
 ```
-Agents used: 4
-- tester · sonnet · tests · 49s
-- worker · opus · step 1 · 20s
-- worker · haiku · step 2 · 8s
-- reviewer · sonnet · defects review · 26s
+Agents used: 6
+- tester · sonnet · medium · tests · 20s · ~$0.065
+- worker · haiku · low · step 1 · 4s · ~$0.001
+- worker · haiku · low · step 3 · 4s · ~$0.001
+- worker · haiku · high · step 4 · 5s · ~$0.001
+- worker · haiku · high · step 2 · 6s · ~$0.001
+- reviewer · sonnet · high · defects · 18s · ~$0.053
+Agents cost, estimated at API prices: ~$0.12
 ```
 
 ## How a task runs
 
-<img src="assets/flow.svg" width="100%" alt="Plan, which you approve. Tester, whose tests must fail first. Workers, up to three at once. Checks, where only new errors count. Verify, by a model that did not write the code.">
+<img src="assets/flow.svg" width="100%" alt="Plan, which you approve. Tester, whose tests must fail first. Workers, up to five at once. Checks, where only new errors count. Verify, by a model that did not write the code.">
 
 ## The number
 
@@ -115,12 +122,25 @@ The plugin, not the model, starts the agents and picks each one's model.
 |---|---|---|
 | **scout** | finding where a change belongs, up to 3 at once | Haiku |
 | **tester** | before any code: writes tests from your criteria | Sonnet; Opus for sensitive files |
-| **worker** | one per plan step, side by side when steps share no file | by difficulty: Haiku, Sonnet, Opus; one level up after a failure |
-| **reviewer** | 3 or more code files, a hard step, or sensitive files | Sonnet; two Opus passes for sensitive files |
-| **architect** | a design decision with several reasonable answers | Opus |
+| **worker** | one per plan step, up to five at once; a step starts the moment one ends | by difficulty, see below |
+| **reviewer** | 3 or more code files, a hard step, or sensitive files | Sonnet, high effort; two Opus passes for sensitive files |
+| **architect** | a design decision with several reasonable answers | Opus, high effort |
 
-A one-step plan is done without workers. "Sensitive" means a whole word of the path, such as `auth`,
-`payment` or `migration`.
+A worker's **model and effort** come from the step's level. Each failure moves the step one rung up,
+and Haiku thinks harder before the model changes:
+
+| Level | For | Starts on |
+|---|---|---|
+| `trivial` | a text, a constant, a rename | Haiku, low effort |
+| `easy` | follows a pattern that already exists | Haiku, high effort |
+| `normal` | ordinary logic | Sonnet, medium effort |
+| `hard`, or a sensitive file | concurrency, money, security | Opus, high effort |
+
+A plan that puts more than three files in one step, or lists steps with no files, is sent back **once**
+to be split, because steps with no file in common run side by side. A plan of one small step is done
+without workers: an agent for it would cost more than it saves. A worker that only lacks the code of
+another step says so, waits for it and loses no attempt. "Sensitive" means a whole word of the path,
+such as `auth`, `payment` or `migration`.
 
 ## Built to stay out of your way
 
@@ -162,7 +182,9 @@ Claude Code 2.1.287 or later · a git repository · macOS or Linux
 
 stillat99 is young, and this page does not claim it is cheaper or faster than anything. The one
 side-by-side run so far, on a small task against another orchestrator, ended even: the same hidden
-test score, similar cost and time. What it offers is narrower: **the number cannot be talked up.**
+test score, similar cost and time. Version 0.9.0 against 0.8.0, one run each of the same request: 71 s and
+US$ 0.27 against 87 s and US$ 0.30, both at 100%. One run each is noise, not proof. What it offers is
+narrower: **the number cannot be talked up.**
 
 Known rough edges:
 
