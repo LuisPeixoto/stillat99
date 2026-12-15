@@ -9,6 +9,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The bar above the prompt kept the number of a finished task (for example 99% or 100%) over all the work
   that came after it. A closed task now leaves the bar at the next prompt. An open task stays.
 
+### Changed
+- The plan now shows the whole team before you approve it: the tester, every step with its model and effort,
+  which steps run at the same time and which wait for another, and the reviewer. A plan of one step says so
+  plainly, instead of showing nothing about agents. The same block comes back after approval and from `status`,
+  and the model is asked to show it to you.
+
 ## [0.9.0] - 2026-12-15
 
 ### Added

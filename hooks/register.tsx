@@ -5,7 +5,7 @@ import type { Baseline, CheckRun, Item, Level, Member, Past, Task } from '../typ
 import { MAX_FIXES, barText, detectChecks, errorLines, hash, isBlocked, isOldFailure, isPass, isSensitive, isTestCommand, outOfPlan, parseVerdict, percent } from './core'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
-import { MAX_PARALLEL, assign, fenceDenial, isTestFile, isWeaker, judgeTests, label, parseAgent, parseFindings, reviewPrompt, reviewerPick, runSteps, splitAdvice, teamTable, testWeight, testerPick, testerPrompt, waves, workerPrompt } from './team'
+import { MAX_PARALLEL, assign, fenceDenial, isTestFile, isWeaker, judgeTests, label, parseAgent, parseFindings, reviewPrompt, reviewerPick, runSteps, splitAdvice, teamPlan, teamTable, testWeight, testerPick, testerPrompt, waves, workerPrompt } from './team'
 import type { Fence, Rung, Run } from './team'
 import { PROBE_SQL, SQLITE_ARGS, SQLITE_CANDIDATES, formatHits, indexSql, searchSql } from './search'
 import { OUTPUT_LIMIT, isCuttable, trimOutput } from './trim'
@@ -680,7 +680,7 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
   if (input.action === 'status') {
     await save($, root, task)
 
-    return `${brief(task)}${teamTable(task)}`
+    return `${brief(task)}${task.isPlanned ? `\n${teamPlan(task)}` : ''}${teamTable(task)}`
   }
   if (input.action === 'abandon') {
     const answer = await confirm($, `Abandon the task at ${percent(task)}%? Your files stay as they are.`, 'Abandon', 'Keep it')
@@ -732,11 +732,10 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
     task = await measure($, root, task)
     await save($, root, task)
     const list = (values: string[]) => values.map((value, i) => `${i + 1}. ${value}`).join('\n')
-    const team = items.length > 1 ? `\n\nAgents, in order: ${waves(items).map(wave => wave.map(i => `${i + 1}`).join(' + ')).join(' then ')}` : ''
     const steps = items.map(item => (items.length > 1 ? `[${label(assign(item))}] ${item.text}` : item.text))
     const answer = await confirm(
       $,
-      `Approve this plan?\n\nSteps:\n${list(steps)}${team}\n\nFiles:\n${input.files.join('\n')}\n\nDone when:\n${list(input.criteria)}${alreadyFailing(task)}`,
+      `Approve this plan?\n\nSteps:\n${list(steps)}\n\n${teamPlan(task)}\n\nFiles:\n${input.files.join('\n')}\n\nDone when:\n${list(input.criteria)}${alreadyFailing(task)}`,
       'Approve',
       'Change it',
     )
@@ -744,7 +743,7 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
     task = { ...task, isApproved: true }
     await save($, root, task)
 
-    return `Approved.\n${barText(task)}${await recalled($, root, '', task.files)}`
+    return `Approved.\n${barText(task)}\n${teamPlan(task)}\nShow this team to the person in your next message.${await recalled($, root, '', task.files)}`
   }
 
   if (!task.isApproved) return `The plan is not approved yet.\n${barText(task)}`

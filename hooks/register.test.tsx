@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { detectChecks, errorLines, isOldFailure, isSensitive, parseVerdict, percent } from './core'
 import { rulesFor } from './rules'
-import { assign, fenceDenial, isTestFile, isWeaker, judgeTests, label, nextWave, parseAgent, reviewerPick, runSteps, splitAdvice, teamTable, testWeight, testerPick, waves } from './team'
+import { assign, fenceDenial, isTestFile, isWeaker, judgeTests, label, nextWave, parseAgent, reviewerPick, runSteps, splitAdvice, teamPlan, teamTable, testWeight, testerPick, waves } from './team'
 
 type World = {
   answers: string[]
@@ -241,6 +241,35 @@ test('an open task stays on the bar when the next prompt comes', async ($, on) =
   await ui.unmount()
 })
 
+test('the team plan names who does what, in which round, and the fixed roles', () => {
+  const a = item(['src/a.ts'], 'trivial')
+  const b = item(['src/b.ts'], 'hard')
+  const c = item(['src/c.ts'], 'normal', [1, 2])
+  const text = teamPlan({ files: ['src/a.ts', 'src/b.ts', 'src/c.ts'], items: [a, b, c] })
+  expect(text).toContain('round 1 (2 at the same time)')
+  expect(text).toContain('step 1 · worker · haiku · low')
+  expect(text).toContain('step 2 · worker · opus · high')
+  expect(text).toContain('round 2')
+  expect(text).toContain('after step 1, 2')
+  expect(text).toContain('tester · opus · high')
+  expect(text).toContain('reviewer · sonnet · high')
+  expect(teamPlan({ files: ['src/auth/login.ts'], items: [item(['src/auth/login.ts'], 'normal')] })).toContain('reviewer · opus · high ×2 (defects, security)')
+
+  const alone = teamPlan({ files: ['src/a.ts'], items: [item(['src/a.ts'], 'normal')] })
+  expect(alone).toContain('the main session does it, with no worker agent')
+  expect(alone).toContain('tester · sonnet · medium')
+  expect(alone).toContain('reviewer · none needed')
+})
+
+test('approval and status show the team, also for one step', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'x' })
+  const approved = await call($, PLAN)
+  expect(world.asked.at(-1)).toContain('Team:')
+  expect(approved).toContain('Show this team to the person')
+  expect(await call($, { action: 'status' })).toContain('the main session does it')
+})
+
 test('pure rules', () => {
   expect(detectChecks(['Cargo.toml'], {})).toEqual(['cargo check', 'cargo test'])
   expect(parseVerdict('not json')).toBeNull()
@@ -454,7 +483,8 @@ test('the plan shows model and effort of every step before approval', async ($, 
   await call($, { action: 'plan', files: ['src/a.ts', 'src/b.ts'], criteria: ['both exist'], items: [step('a', ['src/a.ts'], { level: 'trivial' }), step('b', ['src/b.ts'])] })
   expect(world.asked.at(-1)).toContain('[haiku · low] a')
   expect(world.asked.at(-1)).toContain('[sonnet · medium] b')
-  expect(world.asked.at(-1)).toContain('1 + 2')
+  expect(world.asked.at(-1)).toContain('round 1 (2 at the same time)')
+  expect(world.asked.at(-1)).toContain('tester · sonnet · medium')
 })
 
 test('a plan for one agent is sent back once, and the same plan then goes through', async ($, on) => {
