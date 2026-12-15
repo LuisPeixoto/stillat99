@@ -309,6 +309,38 @@ export function parseFindings(text: string): { blocking: string[]; notes: string
   }
 }
 
+/**
+ * The team as the person should see it before approving: who does each step, which ones run together,
+ * and the fixed roles around them. Built from the plan alone, so it shows even when nothing has run.
+ */
+export function teamPlan(task: Pick<Task, 'files' | 'items'>): string {
+  const { items } = task
+  const tester = label(testerPick(task))
+  const risky = isSensitive(task.files)
+  const reviewer = items.length > 0 && (risky || task.files.filter(file => !isTestFile(file)).length >= 3 || items.some(i => i.level === 'hard'))
+    ? `${label(reviewerPick(risky))}${risky ? ' ×2 (defects, security)' : ''}`
+    : 'none needed, the main session verifies the diff'
+  const lines = ['Team:', `- tester · ${tester} · writes the tests first, from the criteria`]
+  if (items.length < 2) {
+    lines.push('- 1 step: the main session does it, with no worker agent (a new agent would only add start-up cost)')
+  } else {
+    waves(items).forEach((wave, round) => {
+      const together = wave.length > 1 ? ` (${wave.length} at the same time)` : ''
+      lines.push(`- round ${round + 1}${together}:`)
+      for (const i of wave) {
+        const item = items[i]!
+        const after = item.after.length > 0 ? ` · after step ${item.after.join(', ')}` : ''
+        const files = item.files.length > 0 ? ` · ${item.files.join(', ')}` : ' · no files listed, runs alone'
+        lines.push(`    step ${i + 1} · worker · ${label(assign(item))}${after}${files}`)
+      }
+    })
+    lines.push(`- up to ${MAX_PARALLEL} at once. A failed step is tried again one level up, then goes back to the main session`)
+  }
+  lines.push(`- reviewer · ${reviewer}`)
+
+  return lines.join('\n')
+}
+
 const money = (usd: number) => `~$${usd.toFixed(usd < 0.1 ? 3 : 2)}`
 
 export const teamTable = (task: Task) => {
