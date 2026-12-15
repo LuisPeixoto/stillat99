@@ -388,9 +388,9 @@ def main():
             write("run%s.svg" % suffix, run(t, lang))
         for theme in ("light", "dark"):
             write("number-%s%s.svg" % (theme, suffix), number(t, lang, theme))
-    write("icon.svg", icon(t))
-    write("social.svg", hero(t, "en", ch=128, for_png=True))
     if args.png:
+        write("icon.svg", icon(t))
+        write("social.svg", hero(t, "en", ch=128, for_png=True))
         png("icon", 1024, 1024)
         png("social", 1280, 640)
         # The sources of the two pictures are not part of the page; only the PNGs are used.
