@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="https://stillat99.luispeixoto.dev">Website</a> &nbsp;·&nbsp;
   <a href="#install">Install</a> &nbsp;·&nbsp;
   <a href="#watch-a-task-run">Watch it run</a> &nbsp;·&nbsp;
   <a href="#the-number">The number</a> &nbsp;·&nbsp;
