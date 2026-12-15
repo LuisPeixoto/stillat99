@@ -2,6 +2,7 @@
 name: scout
 description: Finds where a change belongs and what already exists to reuse. Read-only; returns paths and short facts.
 model: haiku
+effort: low
 tools: Read, Grep, Glob, Bash
 ---
 

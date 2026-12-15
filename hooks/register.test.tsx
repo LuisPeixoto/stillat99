@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { detectChecks, errorLines, isOldFailure, isSensitive, parseVerdict, percent } from './core'
 import { rulesFor } from './rules'
-import { fenceDenial, isTestFile, isWeaker, judgeTests, modelFor, nextWave, runWaves, testWeight, waves } from './team'
+import { assign, fenceDenial, isTestFile, isWeaker, judgeTests, label, nextWave, parseAgent, reviewerPick, runSteps, splitAdvice, teamTable, testWeight, testerPick, waves } from './team'
 
 type World = {
   answers: string[]
@@ -295,44 +295,178 @@ test('review rules follow the kind of file', () => {
 
 const step = (text: string, files: string[], more: Record<string, unknown> = {}) => ({ text, files, ...more })
 
-test('steps with no shared file run together, on a model by difficulty', () => {
-  const item = (files: string[], level: 'easy' | 'normal' | 'hard', after: number[] = [], attempts = 0) =>
-    ({ text: 't', done: false, files, level, after, attempts })
+const item = (files: string[], level: 'trivial' | 'easy' | 'normal' | 'hard', after: number[] = [], attempts = 0) =>
+  ({ text: 't', done: false, files, level, context: '', after, attempts })
+
+test('steps with no shared file run together, on a model and effort by difficulty', () => {
   const items = [item(['a.ts'], 'easy'), item(['b.ts'], 'hard'), item(['a.ts'], 'normal'), item(['c.ts'], 'normal', [1, 2])]
   expect(nextWave(items)).toEqual([0, 1])
   expect(waves(items)).toEqual([[0, 1], [2, 3]])
-  expect(items.map(modelFor)).toEqual(['haiku', 'opus', 'sonnet', 'sonnet'])
-  expect(modelFor(item(['a.ts'], 'easy', [], 1))).toBe('sonnet')
-  expect(modelFor(item(['src/auth/token.ts'], 'easy'))).toBe('opus')
+  expect(items.map(one => label(assign(one)))).toEqual(['haiku · high', 'opus · high', 'sonnet · medium', 'sonnet · medium'])
+  expect(label(assign(item(['a.ts'], 'trivial')))).toBe('haiku · low')
+  // Each failure is one rung up: effort first on Haiku, then the model.
+  expect([0, 1, 2, 3].map(attempts => label(assign(item(['a.ts'], 'trivial', [], attempts))))).toEqual(['haiku · low', 'haiku · high', 'sonnet · medium', 'opus · high'])
+  expect(label(assign(item(['a.ts'], 'easy', [], 1)))).toBe('sonnet · medium')
+  expect(label(assign(item(['src/auth/token.ts'], 'trivial')))).toBe('opus · high')
 })
 
-test('waves count only real changes and retry one model up', async () => {
+test('the tester and the reviewer get the strongest only where it is risky', () => {
+  const plain = { files: ['src/a.ts'], items: [item(['src/a.ts'], 'normal')] }
+  expect(testerPick(plain)).toEqual({ model: 'sonnet', effort: 'medium' })
+  expect(testerPick({ ...plain, items: [item(['src/a.ts'], 'hard')] })).toEqual({ model: 'opus', effort: 'high' })
+  expect(testerPick({ files: ['src/billing/a.ts'], items: plain.items }).model).toBe('opus')
+  expect(label(reviewerPick(false))).toBe('sonnet · high')
+  expect(label(reviewerPick(true))).toBe('opus · high')
+})
+
+test('a plan that one agent would carry alone is sent back with the reason', () => {
+  const many = ['a.ts', 'b.ts', 'c.ts', 'd.ts']
+  expect(splitAdvice([item(many, 'normal')], many)).toContain('4 files')
+  // A one-step plan that lists no file of its own is judged by the plan's files; tests do not count.
+  expect(splitAdvice([item([], 'normal')], many)).toContain('4 files')
+  expect(splitAdvice([item([], 'normal')], ['a.ts', 'a.test.ts', 'b.ts', 'c.ts', 'b.test.ts'])).toBeNull()
+  expect(splitAdvice([item(['a.ts'], 'normal')], ['a.ts'])).toBeNull()
+  expect(splitAdvice([item(['a.ts'], 'normal'), item([], 'normal')], ['a.ts'])).toContain('step 2 lists no files')
+  expect(splitAdvice([item(['a.ts'], 'normal'), item(['b.ts'], 'normal', [1])], ['a.ts', 'b.ts'])).toContain('merge them')
+  // A real chain of different difficulty is fine, and so are steps that can run side by side.
+  expect(splitAdvice([item(['a.ts'], 'easy'), item(['b.ts'], 'hard', [1])], ['a.ts', 'b.ts'])).toBeNull()
+  expect(splitAdvice([item(['a.ts'], 'normal'), item(['b.ts'], 'normal')], ['a.ts', 'b.ts'])).toBeNull()
+})
+
+type Ran = { i: number; model: string; effort: string }
+
+test('a step starts the moment one ends, without waiting for the slowest of its group', async () => {
+  const files = ['a0', 'b0', 'c0', 'd0']
+  const log: string[] = []
+  const gates: Array<() => void> = []
+  const wait = () => new Promise<void>(resolve => gates.push(resolve))
+  // 1 and 2 start together; 3 shares a file with 1 and 4 waits for 2. Step 1 is the slow one.
+  const items = [item(['a.ts'], 'easy'), item(['b.ts'], 'normal'), item(['a.ts'], 'normal'), item(['c.ts'], 'normal', [2])]
+  const done = runSteps(items, 3, {
+    snapshot: async i => files[i]!,
+    run: async (i, rung) => {
+      log.push(`start ${i + 1} ${rung.model}`)
+      if (i === 0) await wait()
+      files[i] = 'new'
+
+      return { text: 'did it', ok: true, seconds: 1 }
+    },
+    progress: async () => undefined,
+  })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  // Step 2 ended, so step 4 started although step 1 is still running; step 3 must wait for step 1.
+  expect(log).toEqual(['start 1 haiku', 'start 2 sonnet', 'start 4 sonnet'])
+  gates[0]!()
+  const { items: result } = await done
+  expect(log.at(-1)).toBe('start 3 sonnet')
+  expect(result.every(one => one.done)).toBe(true)
+})
+
+test('steps count only real changes and retry one rung up', async () => {
   const files = ['old a', 'old b']
   const spawned: string[] = []
-  const item = (file: string, level: 'easy' | 'normal') => ({ text: file, done: false, files: [file], level, after: [], attempts: 0 })
-  const { items, reports } = await runWaves([item('a.ts', 'easy'), item('b.ts', 'normal')], 3, {
+  const { items, reports } = await runSteps([item(['a.ts'], 'easy'), item(['b.ts'], 'normal')], 3, {
     snapshot: async i => files[i]!,
-    run: async (i, model) => {
-      spawned.push(`${i + 1}:${model}`)
+    run: async (i, rung) => {
+      spawned.push(`${i + 1}:${rung.model}·${rung.effort}`)
       // The first changes its file at once; the second only on its second attempt.
       if (i === 0 || spawned.length > 2) files[i] = 'new'
 
       return { text: 'did it', ok: true, seconds: 1 }
     },
-    before: async () => undefined,
-    after: async () => undefined,
+    progress: async () => undefined,
   })
-  expect(spawned).toEqual(['1:haiku', '2:sonnet', '2:opus'])
+  expect(spawned).toEqual(['1:haiku·high', '2:sonnet·medium', '2:opus·high'])
   expect(items.every(one => one.done)).toBe(true)
-  expect(reports[1]).toContain('changed nothing')
+  expect(reports.some(text => text.includes('changed nothing'))).toBe(true)
 })
 
-test('the person sees who will do each step before approving', async ($, on) => {
+test('a step that needs another one waits for it and spends no attempt', async () => {
+  const files = ['a0', 'b0']
+  const ran: Ran[] = []
+  const { items, reports } = await runSteps([item(['a.ts'], 'normal'), item(['b.ts'], 'normal')], 2, {
+    snapshot: async i => files[i]!,
+    run: async (i, rung) => {
+      ran.push({ i: i + 1, model: rung.model, effort: rung.effort })
+      // Step 1 first says it needs step 2, then does its work once step 2 is done.
+      if (i === 0 && !items0(ran)) return { text: 'BLOCKED: needs step 2', ok: true, seconds: 1 }
+      files[i] = 'new'
+
+      return { text: 'did it', ok: true, seconds: 1 }
+    },
+    progress: async () => undefined,
+  })
+  // The same model both times: waiting is not a failure.
+  expect(ran.filter(one => one.i === 1).map(one => one.model)).toEqual(['sonnet', 'sonnet'])
+  expect(items.map(one => one.attempts)).toEqual([0, 0])
+  expect(items[0]!.after).toEqual([2])
+  expect(items.every(one => one.done)).toBe(true)
+  expect(reports.some(text => text.includes('waits for step 2'))).toBe(true)
+})
+
+const items0 = (ran: Ran[]) => ran.some(one => one.i === 2)
+
+test('a dependency that would make a cycle, or on a step already done, is a plain failure', async () => {
+  const files = ['a0', 'b0']
+  const first = await runSteps([item(['a.ts'], 'normal'), item(['b.ts'], 'normal', [1])], 2, {
+    snapshot: async i => files[i]!,
+    // Step 2 already waits for step 1, so step 1 cannot wait for step 2.
+    run: async i => (i === 0 ? { text: 'BLOCKED: needs step 2', ok: true, seconds: 1 } : { text: 'x', ok: false, seconds: 1 }),
+    progress: async () => undefined,
+  })
+  expect(first.items[0]!.attempts).toBe(2)
+  expect(first.items[0]!.after).toEqual([])
+})
+
+test('the plan shows model and effort of every step before approval', async ($, on) => {
   const world = setup(on)
   await call($, { action: 'start', request: 'add two things' })
-  await call($, { action: 'plan', files: ['src/a.ts', 'src/b.ts'], criteria: ['both exist'], items: [step('a', ['src/a.ts'], { level: 'easy' }), step('b', ['src/b.ts'])] })
-  expect(world.asked.at(-1)).toContain('[haiku] a')
+  await call($, { action: 'plan', files: ['src/a.ts', 'src/b.ts'], criteria: ['both exist'], items: [step('a', ['src/a.ts'], { level: 'trivial' }), step('b', ['src/b.ts'])] })
+  expect(world.asked.at(-1)).toContain('[haiku · low] a')
+  expect(world.asked.at(-1)).toContain('[sonnet · medium] b')
   expect(world.asked.at(-1)).toContain('1 + 2')
+})
+
+test('a plan for one agent is sent back once, and the same plan then goes through', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'add four things' })
+  const plan = { action: 'plan', files: ['a.ts', 'b.ts', 'c.ts', 'd.ts'], criteria: ['all exist'], items: [step('all four', ['a.ts', 'b.ts', 'c.ts', 'd.ts'])] }
+  const first = await call($, plan)
+  expect(first).toContain('Split it further')
+  expect(first).toContain('4 files')
+  expect(world.asked).toHaveLength(0)
+  const second = await call($, plan)
+  expect(second).toContain('Approved')
+  expect(world.asked.at(-1)).toContain('Approve this plan?')
+})
+
+test('an agent file gives its prompt and tools to the variants', () => {
+  const parsed = parseAgent('---\nname: worker\ndescription: Does one step.\ntools: Read, Grep, Edit\n---\n\nYou implement one step.\n')
+  expect(parsed).toEqual({ description: 'Does one step.', tools: ['Read', 'Grep', 'Edit'], prompt: 'You implement one step.' })
+  expect(parseAgent('no frontmatter')).toBeNull()
+})
+
+test('the team table shows effort and an estimated cost', () => {
+  const table = teamTable({ team: [
+    { role: 'worker', model: 'haiku', effort: 'low', what: 'step 1', seconds: 8, ok: true, cost: 0.0042 },
+    { role: 'tester', model: 'sonnet', what: 'tests', seconds: 30, ok: true },
+  ] } as any)
+  expect(table).toContain('- worker · haiku · low · step 1 · 8s · ~$0.004')
+  expect(table).toContain('- tester · sonnet · tests · 30s')
+  expect(table).toContain('estimated at API prices: ~$0.004')
+  expect(teamTable({ team: [{ role: 'worker', model: 'haiku', what: 's', seconds: 1, ok: true }] } as any)).not.toContain('cost')
+})
+
+test('a task saved by 0.8.0 loads with the new fields', async ($, on) => {
+  const world = setup(on)
+  await call($, { action: 'start', request: 'old task' })
+  const saved = world.store.get('task:/repo')
+  const { wasSplitAsked: _a, ...old } = saved
+  world.store.set('task:/repo', { ...old, items: [{ text: 'x', done: false, level: 'easy', files: [], after: [], attempts: 0 }] })
+  expect(await call($, { action: 'status' })).toContain('old task')
+  const again = world.store.get('task:/repo')
+  expect(again.wasSplitAsked).toBe(false)
+  expect(again.items[0].context).toBe('')
 })
 
 test('the tester is judged by the files it wrote, not by what it says', () => {

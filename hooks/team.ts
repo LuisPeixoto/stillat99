@@ -3,29 +3,58 @@
 import type { Item, Level, Member, Task, Tests } from '../types'
 import { isSensitive } from './core'
 
-export const MAX_PARALLEL = 3
+export const MAX_PARALLEL = 5
 const MAX_ATTEMPTS = 2
-const LADDER = ['haiku', 'sonnet', 'opus'] as const
-const START: Record<Level, number> = { easy: 0, normal: 1, hard: 2 }
+
+export type Model = 'haiku' | 'sonnet' | 'opus'
+export type Effort = 'low' | 'medium' | 'high'
+export type Rung = { model: Model; effort: Effort }
+
+// Cheapest first. A failure moves a step one rung up; Haiku costs a twentieth of Sonnet,
+// so it gets to think harder before the model changes.
+const RUNGS: readonly Rung[] = [
+  { model: 'haiku', effort: 'low' },
+  { model: 'haiku', effort: 'high' },
+  { model: 'sonnet', effort: 'medium' },
+  { model: 'opus', effort: 'high' },
+]
+const START: Record<Level, number> = { trivial: 0, easy: 1, normal: 2, hard: 3 }
 
 /** By difficulty, one rung up after a failure; sensitive files always get the strongest. */
-export function modelFor(item: Item): (typeof LADDER)[number] {
-  const base = isSensitive(item.files) ? 2 : START[item.level]
+export function assign(item: Item): Rung {
+  const base = isSensitive(item.files) ? 3 : START[item.level]
 
-  return LADDER[Math.min(2, base + item.attempts)]!
+  return RUNGS[Math.min(RUNGS.length - 1, base + item.attempts)]!
 }
+
+export const modelFor = (item: Item) => assign(item).model
+
+export const label = (pick: Rung) => `${pick.model} · ${pick.effort}`
+
+/** The tester writes what everything else is judged by, so risky work gets the strongest. */
+export function testerPick(task: Pick<Task, 'files' | 'items'>): Rung {
+  return isSensitive(task.files) || task.items.some(item => item.level === 'hard')
+    ? { model: 'opus', effort: 'high' }
+    : { model: 'sonnet', effort: 'medium' }
+}
+
+export const reviewerPick = (isRisky: boolean): Rung => ({ model: isRisky ? 'opus' : 'sonnet', effort: 'high' })
 
 const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 
-/** Open steps whose dependencies are done and that share no file. A step with no files runs alone. */
-export function nextWave(items: readonly Item[], max = MAX_PARALLEL): number[] {
+/**
+ * Open steps whose dependencies are done and that share no file with each other or with the ones
+ * already running. A step with no files runs alone. `max` counts the running ones too.
+ */
+export function nextWave(items: readonly Item[], max = MAX_PARALLEL, running: readonly number[] = []): number[] {
   const wave: number[] = []
-  const taken: string[] = []
+  if (running.some(i => items[i]!.files.length === 0)) return wave
+  const taken: string[] = running.flatMap(i => items[i]!.files)
   for (const [i, item] of items.entries()) {
-    if (wave.length >= max) break
-    if (item.done || item.attempts >= MAX_ATTEMPTS || !item.after.every(n => items[n - 1]?.done)) continue
+    if (running.length + wave.length >= max) break
+    if (running.includes(i) || item.done || item.attempts >= MAX_ATTEMPTS || !item.after.every(n => items[n - 1]?.done)) continue
     if (item.files.length === 0) {
-      if (wave.length === 0) return [i]
+      if (wave.length === 0 && running.length === 0) return [i]
       continue
     }
     if (item.files.some(file => taken.some(other => overlaps(file, other)))) continue
@@ -46,6 +75,32 @@ export function waves(items: readonly Item[], max = MAX_PARALLEL): number[][] {
   }
 
   return order
+}
+
+const MAX_FILES_PER_STEP = 3
+
+/**
+ * Why a plan should be split further before anyone runs it, or null. Splitting costs an agent's
+ * start-up, so this only asks where one agent would do much more, or nothing could run beside another.
+ */
+export function splitAdvice(items: readonly Item[], planned: readonly string[]): string | null {
+  const reasons: string[] = []
+  items.forEach((item, i) => {
+    const own = (item.files.length > 0 ? item.files : items.length === 1 ? planned : []).filter(file => !isTestFile(file))
+    if (own.length > MAX_FILES_PER_STEP) {
+      reasons.push(`step ${i + 1} changes ${own.length} files; give each group of up to ${MAX_FILES_PER_STEP} files its own step so they run side by side`)
+    }
+  })
+  if (items.length > 1) {
+    const unlisted = items.flatMap((item, i) => (item.files.length === 0 ? [i + 1] : []))
+    if (unlisted.length > 0) reasons.push(`step ${unlisted.join(', ')} lists no files, so it can only run alone: say which files it changes`)
+    const order = waves(items)
+    if (unlisted.length === 0 && order.every(wave => wave.length === 1) && new Set(items.map(item => item.level)).size === 1) {
+      reasons.push('every step waits for the one before and all have the same level, so splitting only adds agent start-up: merge them, or drop the "after" that is not a real dependency')
+    }
+  }
+
+  return reasons.length > 0 ? reasons.join('; ') : null
 }
 
 /** What one agent is allowed to write. */
@@ -75,39 +130,87 @@ export function fenceDenial(
   return fence.files.some(file => overlaps(path, file)) ? null : `Your step may only change: ${fence.files.join(', ')}. Not ${path}.`
 }
 
-export type Run = { text: string; ok: boolean; seconds: number }
+export type Run = { text: string; ok: boolean; seconds: number; cost?: number; effort?: string }
 
-/** What running a wave needs from the outside. */
+/** What running the steps needs from the outside. */
 export type Floor = {
   /** Changes when the files of that step do. */
   snapshot: (index: number) => Promise<string>
-  run: (index: number, model: string, items: readonly Item[], earlier: readonly string[]) => Promise<Run>
-  before: (running: string[]) => Promise<void>
-  after: (items: Item[], members: Member[]) => Promise<void>
+  run: (index: number, rung: Rung, items: readonly Item[], earlier: readonly string[]) => Promise<Run>
+  /** Called when steps start (no members yet) and each time one ends. `running` names those still going. */
+  progress: (items: Item[], members: Member[], running: string[]) => Promise<void>
 }
 
-/** Runs the open steps in waves. A step counts only if its agent answered and its files really changed. */
-export async function runWaves(start: readonly Item[], max: number, floor: Floor, signal?: AbortSignal) {
+const NEEDS = /^\s*BLOCKED:?\s*needs step (\d+)/i
+
+/** Does step `from` wait, directly or through others, for step number `target`? */
+function waitsFor(items: readonly Item[], from: number, target: number, seen = new Set<number>()): boolean {
+  if (seen.has(from)) return false
+  seen.add(from)
+
+  return (items[from]?.after ?? []).some(n => n === target || waitsFor(items, n - 1, target, seen))
+}
+
+/**
+ * Keeps up to `max` steps running. A step starts the moment its dependencies are done and no
+ * running step shares a file with it, so one slow step never holds back the others. A step counts
+ * only if its agent answered and its files really changed.
+ */
+export async function runSteps(start: readonly Item[], max: number, floor: Floor, signal?: AbortSignal) {
   let items = [...start]
   const reports: string[] = []
+  const running = new Map<number, { label: string; done: Promise<void> }>()
+  const names = () => [...running.entries()].map(([i, one]) => `step ${i + 1}: ${one.label}`)
 
-  for (let wave = nextWave(items, max); wave.length > 0 && !signal?.aborted; wave = nextWave(items, max)) {
-    const models = wave.map(i => modelFor(items[i]!))
-    await floor.before(models)
-    const before = await Promise.all(wave.map(floor.snapshot))
-    const runs = await Promise.all(wave.map((i, n) => floor.run(i, models[n]!, items, reports)))
-    const after = await Promise.all(wave.map(floor.snapshot))
-    const members: Member[] = []
-    wave.forEach((i, n) => {
-      const run = runs[n]!
-      const changed = before[n] !== after[n]
+  const launch = (i: number) => {
+    const rung = assign(items[i]!)
+    const entry = { label: label(rung), done: Promise.resolve() }
+    running.set(i, entry)
+    entry.done = (async () => {
+      const before = await floor.snapshot(i)
+      let run: Run
+      try {
+        run = await floor.run(i, rung, items, [...reports])
+      } catch (error) {
+        run = { text: `did not run: ${String(error)}`, ok: false, seconds: 0 }
+      }
+      const changed = before !== (await floor.snapshot(i))
+      const need = NEEDS.exec(run.text)
+      const wanted = need ? Number(need[1]) : 0
+      const isWaiting =
+        wanted >= 1 && wanted <= items.length && wanted - 1 !== i && !items[wanted - 1]!.done && !items[i]!.after.includes(wanted) && !waitsFor(items, wanted - 1, i + 1)
       const ok = run.ok && changed && !/^\s*BLOCKED/i.test(run.text)
-      members.push({ role: 'worker', model: models[n]!, what: `step ${i + 1}`, seconds: run.seconds, ok })
-      items = items.map((item, at) => (at === i ? { ...item, done: ok, attempts: item.attempts + (ok ? 0 : 1) } : item))
-      reports.push(`step ${i + 1} (${ok ? 'done' : changed ? 'failed' : 'changed nothing'}): ${run.text.slice(0, 400)}`)
-    })
-    await floor.after(items, members)
+      const member: Member = {
+        role: 'worker',
+        model: rung.model,
+        effort: run.effort ?? rung.effort,
+        what: isWaiting ? `step ${i + 1} (waited for step ${wanted})` : `step ${i + 1}`,
+        seconds: run.seconds,
+        ok: ok || isWaiting,
+        cost: run.cost,
+      }
+      // A missing dependency is the plan's fault, not the agent's: no attempt is spent.
+      items = items.map((item, at) =>
+        at !== i ? item : isWaiting ? { ...item, after: [...item.after, wanted] } : { ...item, done: ok, attempts: item.attempts + (ok ? 0 : 1) },
+      )
+      reports.push(
+        isWaiting
+          ? `step ${i + 1} (waits for step ${wanted})`
+          : `step ${i + 1} (${ok ? 'done' : changed ? 'failed' : 'changed nothing'}): ${run.text.slice(0, 400)}`,
+      )
+      running.delete(i)
+      await floor.progress(items, [member], names())
+    })()
   }
+
+  while (!signal?.aborted) {
+    const ready = nextWave(items, max, [...running.keys()])
+    for (const i of ready) launch(i)
+    if (ready.length > 0) await floor.progress(items, [], names())
+    if (running.size === 0) break
+    await Promise.race([...running.values()].map(one => one.done))
+  }
+  await Promise.all([...running.values()].map(one => one.done))
 
   return { items, reports }
 }
@@ -120,7 +223,8 @@ export function workerPrompt(task: Task, index: number, earlier: readonly string
     `Done when:\n${task.criteria.map((text, i) => `${i + 1}. ${text}`).join('\n')}`,
     `YOUR STEP, and only this one:\n${item.text}`,
     `Files you may change:\n${item.files.join('\n') || task.files.join('\n')}`,
-    'Other agents may be editing other files right now. Change nothing outside your files.',
+    item.context ? `Already found while exploring (start here, search only for what is missing):\n${item.context}` : '',
+    'Other agents may be editing other files right now. Change nothing outside your files. A test or check may fail only because another step is not done yet: judge your own step by what it is meant to do.',
     task.tests && task.tests.files.length > 0
       ? `A tester already wrote the tests: ${task.tests.files.join(', ')}. Make the ones for your step pass. Never edit or delete them; if one is wrong, say so in your reply.`
       : '',
@@ -205,9 +309,32 @@ export function parseFindings(text: string): { blocking: string[]; notes: string
   }
 }
 
-export const teamTable = (task: Task) =>
-  task.team.length === 0
-    ? ''
-    : `\nAgents used: ${task.team.length}\n${task.team
-        .map(m => `- ${m.role} · ${m.model} · ${m.what} · ${m.seconds}s${m.ok ? '' : ' · failed'}`)
-        .join('\n')}`
+const money = (usd: number) => `~$${usd.toFixed(usd < 0.1 ? 3 : 2)}`
+
+export const teamTable = (task: Task) => {
+  if (task.team.length === 0) return ''
+  const costs = task.team.flatMap(m => (m.cost === undefined ? [] : [m.cost]))
+  const lines = task.team.map(
+    m => `- ${m.role} · ${m.model}${m.effort ? ` · ${m.effort}` : ''} · ${m.what} · ${m.seconds}s${m.cost === undefined ? '' : ` · ${money(m.cost)}`}${m.ok ? '' : ' · failed'}`,
+  )
+
+  return `\nAgents used: ${task.team.length}\n${lines.join('\n')}${costs.length > 0 ? `\nAgents cost, estimated at API prices: ${money(costs.reduce((a, b) => a + b, 0))}` : ''}`
+}
+
+/** An agent definition file: what its frontmatter says and its prompt. */
+export function parseAgent(text: string): { description: string; tools?: string[]; prompt: string } | null {
+  const found = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text.replace(/\r\n/g, '\n'))
+  if (!found) return null
+  const fields = new Map<string, string>()
+  for (const line of found[1]!.split('\n')) {
+    const at = line.indexOf(':')
+    if (at > 0) fields.set(line.slice(0, at).trim(), line.slice(at + 1).trim())
+  }
+  const tools = fields.get('tools')
+
+  return {
+    description: fields.get('description') ?? '',
+    tools: tools ? tools.split(',').map(tool => tool.trim()).filter(Boolean) : undefined,
+    prompt: found[2]!.trim(),
+  }
+}
