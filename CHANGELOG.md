@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- A website at https://stillat99.luispeixoto.dev, in English and Portuguese, built from `site/` and published with GitHub
+  Pages. Its percentage instrument runs the plugin's own `percent()` and `status()` from `hooks/core.ts`, so the page
+  cannot drift from the product. `node site/build.mjs --check` stops a broken page from going out.
+
 ### Changed
 - A new visual identity, drawn from the product itself: the grid has 100 cells and the last one is missing.
   Banner, scale, closing strip, icon and social card share one grid, one amber, one typeface (Martian Mono,

@@ -4,3 +4,5 @@
 .stillat99/
 .DS_Store
 tsconfig.json
+# the built website
+site/dist/

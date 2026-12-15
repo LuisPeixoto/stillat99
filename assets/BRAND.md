@@ -73,5 +73,6 @@ pip install fonttools
 python3 assets/build.py --font "/path/to/MartianMono[wdth,wght].ttf"
 ```
 
-Add `--png` to also render `icon.png` and `social.png`; it needs Google Chrome. `run.svg` is built from
+Add `--site` to regenerate what the website takes from the identity (its type as woff2, the giant 99, icons and
+sharing cards); the page itself is built by `node site/build.mjs`. Add `--png` to also render `icon.png` and `social.png`; it needs Google Chrome. `run.svg` is built from
 `assets/run.json`, the states of one recorded session. It is regenerated only from a new recording.

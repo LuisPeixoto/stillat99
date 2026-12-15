@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://stillat99.luispeixoto.dev/sitemap.xml

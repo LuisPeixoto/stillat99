@@ -2,8 +2,9 @@
 """Builds every image in assets/ from one grid, so the identity cannot drift.
 
     python3 assets/build.py --font /path/to/MartianMono[wdth,wght].ttf [--png]
+    python3 assets/build.py --font /path/to/MartianMono[wdth,wght].ttf --site   # the website's assets
 
-Needs `pip install fonttools` and, for --png, Google Chrome. All text is turned into outlines, so
+Needs `pip install fonttools` (and `brotli` for --site) and, for --png or --site, Google Chrome. All text is turned into outlines, so
 the images look the same on every machine. The typeface is Martian Mono (SIL OFL 1.1), from
 https://github.com/google/fonts/tree/main/ofl/martianmono and is not stored in this repository.
 The sha256 of the file the images were built from is printed at the end.
@@ -12,11 +13,13 @@ The idea, in one line: the grid has 100 cells and the last one is missing.
 """
 import argparse
 import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
 
+from fontTools import subset
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
@@ -352,6 +355,68 @@ def run(t, lang):
     return svg(1280, 480, words[2] % states[-1]["percent"], body, "".join(css))
 
 
+SITE = os.path.join(os.path.dirname(OUT), "site")
+# What the website may type: ASCII, Portuguese accents and the few signs it uses. --check holds the pages to this.
+SITE_CHARS = "".join(chr(c) for c in range(32, 127)) + "áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÜÇ·…–—→←↑↓’‘“”×©•"
+
+
+def nine(t):
+    """The giant 99 cropped to its ink, so the page can sit it exactly on a line of the grid."""
+    _, glyphs, cmap = t.cut(DISPLAY)
+    bounds = BoundsPen(glyphs)
+    x, size, tracking = 0.0, 1000, -0.02
+    for char in "99":
+        glyph = glyphs[cmap[ord(char)]]
+        glyph.draw(TransformPen(bounds, (1, 0, 0, -1, x, 0)))
+        x += glyph.width + tracking * size
+    left, top, right, bottom = bounds.bounds
+    d = t.draw(DISPLAY, "99", 0, 0, size, tracking=tracking)
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s %s %s %s"><path fill="%s" d="%s"/></svg>\n' % (
+        fmt(left), fmt(top), fmt(right - left), fmt(bottom - top), INK, d)
+
+
+def square_png(t, path, size):
+    source = path + ".svg"
+    with open(source, "w") as handle:
+        handle.write(icon(t).replace('width="1024" height="1024"', 'width="%d" height="%d"' % (size, size), 1))
+    shoot(source, path, size, size)
+    os.remove(source)
+
+
+def site(t):
+    """Everything the website takes from the identity: its type, the 99, the icons and the sharing cards."""
+    fonts = os.path.join(SITE, "assets", "fonts")
+    static = os.path.join(SITE, "static")
+    os.makedirs(fonts, exist_ok=True)
+    os.makedirs(static, exist_ok=True)
+
+    narrowed = io.BytesIO()
+    instancer.instantiateVariableFont(TTFont(t.path), {"wght": (300, 800), "wdth": (75, 112.5)}).save(narrowed)
+    narrowed.seek(0)
+    font = TTFont(narrowed, lazy=False)  # subsetting a lazily loaded instance fails on its alternates
+    options = subset.Options()
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(text=SITE_CHARS)
+    subsetter.subset(font)
+    font.flavor = "woff2"
+    font.save(os.path.join(fonts, "martian.woff2"))
+    with open(os.path.join(fonts, "chars.txt"), "w") as handle:
+        handle.write(SITE_CHARS + "\n")
+
+    for name, content in (("assets/nine.svg", nine(t)), ("static/favicon.svg", icon(t))):
+        with open(os.path.join(SITE, name), "w") as handle:
+            handle.write(content)
+    for name, size in (("favicon-32.png", 32), ("apple-touch-icon.png", 180), ("icon-192.png", 192), ("icon-512.png", 512)):
+        square_png(t, os.path.join(static, name), size)
+    for lang, short in (("en", "en"), ("pt-BR", "pt")):
+        source = os.path.join(static, "og-%s.svg" % short)
+        with open(source, "w") as handle:
+            handle.write(hero(t, lang, ch=128, for_png=True))
+        shoot(source, os.path.join(static, "og-%s.png" % short), 1280, 640)
+        os.remove(source)
+    print("wrote the website's assets")
+
+
 def write(name, content):
     path = os.path.join(OUT, name)
     with open(path, "w") as handle:
@@ -362,15 +427,17 @@ def write(name, content):
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 
-def png(name, width, height):
-    """Renders assets/<name>.svg to <name>.png with headless Chrome, keeping transparency."""
-    source = os.path.join(OUT, name + ".svg")
-    target = os.path.join(OUT, name + ".png")
+def shoot(source, target, width, height):
+    """Renders an SVG file to a PNG with headless Chrome, keeping transparency."""
     subprocess.run(
         [CHROME, "--headless=new", "--hide-scrollbars", "--default-background-color=00000000",
          "--window-size=%d,%d" % (width, height), "--screenshot=" + target, "file://" + source],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
+
+
+def png(name, width, height):
+    shoot(os.path.join(OUT, name + ".svg"), os.path.join(OUT, name + ".png"), width, height)
     print("wrote", name + ".png")
 
 
@@ -378,8 +445,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--font", required=True)
     parser.add_argument("--png", action="store_true")
+    parser.add_argument("--site", action="store_true")
     args = parser.parse_args()
     t = Type(args.font)
+    if args.site:
+        site(t)
+        return
 
     for lang, suffix in (("en", ""), ("pt-BR", ".pt-BR")):
         write("hero%s.svg" % suffix, hero(t, lang))
@@ -388,9 +459,9 @@ def main():
             write("run%s.svg" % suffix, run(t, lang))
         for theme in ("light", "dark"):
             write("number-%s%s.svg" % (theme, suffix), number(t, lang, theme))
-    write("icon.svg", icon(t))
-    write("social.svg", hero(t, "en", ch=128, for_png=True))
     if args.png:
+        write("icon.svg", icon(t))
+        write("social.svg", hero(t, "en", ch=128, for_png=True))
         png("icon", 1024, 1024)
         png("social", 1280, 640)
         # The sources of the two pictures are not part of the page; only the PNGs are used.

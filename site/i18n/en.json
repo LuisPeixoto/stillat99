@@ -1,0 +1,261 @@
+{
+  "meta": {
+    "title": "stillat99: 99% is not done. A Claude Code plugin",
+    "description": "A Claude Code plugin that runs one task with a team of agents and shows a completion percentage that reaches 100% only with proof.",
+    "ogAlt": "A giant 99 on an amber grid of 100 cells with the last one missing"
+  },
+  "nav": {
+    "run": "The run",
+    "try": "Try it",
+    "team": "The team",
+    "install": "Install",
+    "github": "GitHub",
+    "other": "Português",
+    "skip": "Skip to content"
+  },
+  "hero": {
+    "kicker": "A Claude Code plugin",
+    "title": "99% is not done.",
+    "lead": "The completion percentage comes from evidence, not from the model.",
+    "installLabel": "At the prompt of Claude Code",
+    "scroll": "Scroll into the missing one",
+    "hole": "The hundredth cell is missing."
+  },
+  "why": {
+    "quote": "“Done, everything works” costs a model nothing to write.",
+    "sub": "Then you open the diff: a criterion was skipped, a test was loosened, the lint was never run.",
+    "lead": "stillat99 replaces the claim with a number computed from things that happened:",
+    "proofs": [
+      {
+        "title": "A plan",
+        "text": "that you approved, before a single line changed"
+      },
+      {
+        "title": "Tests",
+        "text": "that failed before the code and pass after it"
+      },
+      {
+        "title": "Your commands",
+        "text": "build, types, lint and tests, as your project runs them"
+      },
+      {
+        "title": "A second model",
+        "text": "that did not write the change"
+      }
+    ]
+  },
+  "run": {
+    "eyebrow": "One real run, to scale",
+    "title": "The number stands still while the tests are written.",
+    "lead": "Recorded from the request to the end in a throwaway repository: four money helpers, each with its own test.",
+    "note": "Almost half of the run went to writing tests, before a single line of the change. Nothing is proven yet, so the number does not move.",
+    "play": "Play",
+    "pause": "Pause",
+    "replay": "Replay",
+    "time": "Time in the recorded run",
+    "lanes": {
+      "explore": "Exploring and planning",
+      "approval": "Waiting for your ok",
+      "tester": "Tester · Opus",
+      "step1": "Worker · Haiku · tax, points",
+      "step2": "Worker · Opus · installments",
+      "step3": "Worker · Haiku · summary",
+      "checks": "Your checks",
+      "verify": "Reviewer and verifier"
+    },
+    "percentLabel": "Percentage over time",
+    "facts": [
+      {
+        "value": "105 s",
+        "text": "from the request to 100%"
+      },
+      {
+        "value": "20",
+        "text": "tests passing"
+      },
+      {
+        "value": "US$ 0.32",
+        "text": "in agents, estimated at API prices"
+      }
+    ]
+  },
+  "try": {
+    "eyebrow": "Try to reach 100",
+    "title": "Go on. Make it say done.",
+    "lead": "This is the plugin’s own percent() and status(), running in this page. Switch the evidence on and off.",
+    "ledger": "Evidence",
+    "rows": {
+      "plan": "The plan is written",
+      "approved": "You approved it",
+      "steps": "Plan steps done",
+      "red": "The tests failed before the code",
+      "covered": "Every criterion has a test",
+      "checks": "Your checks",
+      "clean": "Nothing was broken before",
+      "bug": "The task is a bug",
+      "repro": "The bug was seen failing",
+      "review": "The verifier"
+    },
+    "options": {
+      "checks": {
+        "none": "not run",
+        "pass": "pass",
+        "fail": "fail",
+        "skip": "none exist"
+      },
+      "review": {
+        "none": "not run",
+        "partial": "3 of 5 met",
+        "pass": "all met"
+      },
+      "on": "yes",
+      "off": "no"
+    },
+    "presets": "Or jump to an ending",
+    "say": "Say “it’s done”",
+    "said": "Done, everything works.",
+    "unmoved": "The number did not move. Saying it is not evidence.",
+    "bar": "The bar above your prompt",
+    "code": "The rule, as the page is running it",
+    "announce": "The bar says"
+  },
+  "team": {
+    "eyebrow": "The team",
+    "title": "The plugin picks who works, not the model.",
+    "columns": {
+      "agent": "Agent",
+      "when": "When it runs",
+      "model": "Model",
+      "writes": "Can write"
+    },
+    "roles": [
+      {
+        "name": "scout",
+        "when": "finding where a change belongs, up to 3 at once",
+        "model": "Haiku",
+        "writes": "nothing"
+      },
+      {
+        "name": "tester",
+        "when": "before any code, writing tests from your criteria",
+        "model": "Sonnet, Opus on sensitive or hard work",
+        "writes": "test files only"
+      },
+      {
+        "name": "worker",
+        "when": "one per plan step, up to 5 at once",
+        "model": "by difficulty, below",
+        "writes": "the files of its step"
+      },
+      {
+        "name": "reviewer",
+        "when": "3 or more code files, a hard step or sensitive files",
+        "model": "Sonnet, two Opus passes if sensitive",
+        "writes": "nothing"
+      },
+      {
+        "name": "architect",
+        "when": "a design decision with several reasonable answers",
+        "model": "Opus",
+        "writes": "nothing"
+      }
+    ],
+    "ladder": {
+      "title": "A step starts as cheap as it can.",
+      "lead": "Each failure moves it one rung up, and Haiku thinks harder before the model changes.",
+      "level": "Level of the step",
+      "levels": {
+        "trivial": "trivial",
+        "easy": "easy",
+        "normal": "normal",
+        "hard": "hard"
+      },
+      "sensitive": "Touches a sensitive file",
+      "fail": "Make it fail",
+      "reset": "Start over",
+      "attempt": "Attempt",
+      "back": "Two failed attempts: the step goes back to the main session.",
+      "effort": {
+        "low": "low effort",
+        "medium": "medium effort",
+        "high": "high effort"
+      }
+    }
+  },
+  "never": {
+    "eyebrow": "What it will never do",
+    "items": [
+      {
+        "title": "Commit or push.",
+        "text": "Your history is yours."
+      },
+      {
+        "title": "Let an agent write outside its files.",
+        "text": "A worker writes only the files of its step, the tester only test files. Shell commands that write files are refused to both."
+      },
+      {
+        "title": "Run a command you did not approve.",
+        "text": "Check commands run only after you approve that exact list."
+      },
+      {
+        "title": "Blame you for what was already broken.",
+        "text": "Checks run once before any change. Only new error lines block."
+      },
+      {
+        "title": "Fill your context with noise.",
+        "text": "Long command output is cut to what matters and kept searchable locally."
+      },
+      {
+        "title": "Forget.",
+        "text": "A closed task leaves up to three lines for the next one that touches the same ground."
+      }
+    ]
+  },
+  "stands": {
+    "eyebrow": "Where it stands",
+    "title": "Young, and not claiming to be faster or cheaper.",
+    "body": "The one side-by-side run so far, on a small task against another orchestrator, ended even: the same hidden test score, similar cost and time. What it offers is narrower: the number cannot be talked up.",
+    "edges": "Known rough edges",
+    "list": [
+      "Sometimes the model writes the plan in chat and stops. Answer “register the plan”.",
+      "A dependency the plan forgets to state can waste a worker run.",
+      "One task per repository at a time, and diffs over 150,000 characters must be split."
+    ]
+  },
+  "install": {
+    "eyebrow": "Install",
+    "title": "The last cell is yours.",
+    "lead": "At the prompt of a Claude Code terminal session. Answer y to add the marketplace and choose a scope.",
+    "steps": [
+      {
+        "label": "Install the plugin",
+        "command": "/plugin install stillat99 --marketplace LuisPeixoto/stillat99"
+      },
+      {
+        "label": "Give it a task",
+        "command": "/stillat99:start add a discount to the price on the product card"
+      },
+      {
+        "label": "Or a bug",
+        "command": "/stillat99:debug the save button loses the typed name"
+      }
+    ],
+    "requirements": "Claude Code 2.1.287 or later · a git repository · macOS or Linux",
+    "copy": "Copy",
+    "copied": "Copied",
+    "lastCell": "Copy the install command",
+    "after": "Copied. Still 99: copying is not proof."
+  },
+  "footer": {
+    "license": "MIT © Luis Peixoto",
+    "readme": "README",
+    "changelog": "Changelog",
+    "source": "Source"
+  },
+  "notFound": {
+    "title": "Page not found, stillat99",
+    "heading": "Still 404.",
+    "text": "This page does not exist, or it moved.",
+    "home": "Back to the start"
+  }
+}
