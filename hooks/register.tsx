@@ -848,8 +848,16 @@ export const register: Register = on => {
     } catch {
       // Without them the plain agent types run, on the session's effort.
     }
+    await update($, view, () => null)
+
+    return next(e)
+  })
+
+  // An open task is kept for the repository, but a new session or a /clear starts without its bar. It comes back
+  // when the work is resumed, or when the model calls start or status.
+  on('classic.SessionStart', async ($, e, next) => {
     const root = await findRoot($)
-    const task = root ? await load($, root) : null
+    const task = root && (e.source === 'resume' || e.source === 'compact' || e.source === 'fork') ? await load($, root) : null
     await update($, view, () => (task && !task.isClosed ? task : null))
 
     return next(e)

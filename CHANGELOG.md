@@ -3,6 +3,13 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.2] - 2026-12-15
+
+### Fixed
+- An open task, such as one blocked after failed fixes, came back on the bar in every new session and after
+  `/clear`, so its old number stayed there for good. A new session or a clear now starts without the bar.
+  The task is still kept for the repository: the bar returns on resume, or when `start` or `status` is called.
+
 ## [0.9.1] - 2026-12-15
 
 ### Fixed

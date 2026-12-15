@@ -270,6 +270,32 @@ test('approval and status show the team, also for one step', async ($, on) => {
   expect(await call($, { action: 'status' })).toContain('the main session does it')
 })
 
+test('a new session or a clear starts without the bar of an open task; a resume keeps it', async ($, on) => {
+  setup(on)
+  on('classic.SessionStart', () => ({}))
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+
+  const bar = async () => {
+    const ui = await $.ui.mount({ plugin: 'stillat99', surface: 'terminal', component: 'AbovePrompt', props: { hasSurvey: false } as any })
+    const found = await ui.find({ type: 'Text', text: /stillat99 ▓/ })
+    await ui.unmount()
+
+    return found?.text
+  }
+  expect(await bar()).toContain('20%')
+  for (const source of ['clear', 'startup'] as const) {
+    await $.classic.SessionStart({ source })
+    expect(await bar()).toBeUndefined()
+  }
+  await $.classic.SessionStart({ source: 'resume' })
+  expect(await bar()).toContain('20%')
+  // The task itself was never dropped: status brings the bar back.
+  await $.classic.SessionStart({ source: 'clear' })
+  expect(await call($, { action: 'status' })).toContain('20%')
+  expect(await bar()).toContain('20%')
+})
+
 test('pure rules', () => {
   expect(detectChecks(['Cargo.toml'], {})).toEqual(['cargo check', 'cargo test'])
   expect(parseVerdict('not json')).toBeNull()
