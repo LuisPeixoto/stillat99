@@ -1,0 +1,13 @@
+{
+  "name": "stillat99",
+  "short_name": "stillat99",
+  "description": "A Claude Code plugin whose completion percentage reaches 100% only with proof.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#14100A",
+  "theme_color": "#F2A93B",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

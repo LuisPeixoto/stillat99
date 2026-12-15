@@ -1,0 +1,261 @@
+{
+  "meta": {
+    "title": "stillat99: 99% ainda não é pronto. Plugin do Claude",
+    "description": "Um plugin do Claude Code que roda uma tarefa com uma equipe de agentes e mostra uma porcentagem que só chega a 100% com prova.",
+    "ogAlt": "Um 99 gigante sobre uma grade âmbar de 100 células, sem a última"
+  },
+  "nav": {
+    "run": "A execução",
+    "try": "Teste",
+    "team": "A equipe",
+    "install": "Instalar",
+    "github": "GitHub",
+    "other": "English",
+    "skip": "Ir para o conteúdo"
+  },
+  "hero": {
+    "kicker": "Um plugin do Claude Code",
+    "title": "99% ainda não é pronto.",
+    "lead": "A porcentagem de conclusão vem de evidência, não do modelo.",
+    "installLabel": "No campo de digitação do Claude Code",
+    "scroll": "Entre pela que falta",
+    "hole": "A centésima célula não existe."
+  },
+  "why": {
+    "quote": "Escrever “pronto, está tudo funcionando” não custa nada a um modelo.",
+    "sub": "Aí você abre o diff: um critério ficou de fora, um teste foi afrouxado, o lint nunca rodou.",
+    "lead": "O stillat99 troca a afirmação por um número calculado a partir do que aconteceu:",
+    "proofs": [
+      {
+        "title": "Um plano",
+        "text": "que você aprovou, antes de qualquer linha mudar"
+      },
+      {
+        "title": "Testes",
+        "text": "que falharam antes do código e passam depois"
+      },
+      {
+        "title": "Seus comandos",
+        "text": "build, tipos, lint e testes, como o seu projeto roda"
+      },
+      {
+        "title": "Outro modelo",
+        "text": "que não escreveu a mudança"
+      }
+    ]
+  },
+  "run": {
+    "eyebrow": "Uma execução real, em escala",
+    "title": "O número fica parado enquanto os testes são escritos.",
+    "lead": "Gravada do pedido até o fim num repositório descartável: quatro funções de dinheiro, cada uma com seu teste.",
+    "note": "Quase metade da execução foi para escrever os testes, antes de qualquer linha da mudança. Nada está provado ainda, então o número não anda.",
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "replay": "Rever",
+    "time": "Tempo da execução gravada",
+    "lanes": {
+      "explore": "Exploração e plano",
+      "approval": "Esperando o seu ok",
+      "tester": "Tester · Opus",
+      "step1": "Worker · Haiku · tax, points",
+      "step2": "Worker · Opus · installments",
+      "step3": "Worker · Haiku · summary",
+      "checks": "Seus checks",
+      "verify": "Reviewer e verificador"
+    },
+    "percentLabel": "Porcentagem ao longo do tempo",
+    "facts": [
+      {
+        "value": "105 s",
+        "text": "do pedido aos 100%"
+      },
+      {
+        "value": "20",
+        "text": "testes passando"
+      },
+      {
+        "value": "US$ 0,32",
+        "text": "em agentes, estimado a preço de API"
+      }
+    ]
+  },
+  "try": {
+    "eyebrow": "Tente chegar a 100",
+    "title": "Vai. Faça ele dizer que acabou.",
+    "lead": "Este é o percent() e o status() do próprio plugin, rodando nesta página. Ligue e desligue as provas.",
+    "ledger": "Provas",
+    "rows": {
+      "plan": "O plano foi escrito",
+      "approved": "Você aprovou",
+      "steps": "Passos do plano feitos",
+      "red": "Os testes falharam antes do código",
+      "covered": "Todo critério tem teste",
+      "checks": "Seus checks",
+      "clean": "Nada estava quebrado antes",
+      "bug": "A tarefa é um bug",
+      "repro": "O bug foi visto falhando",
+      "review": "O verificador"
+    },
+    "options": {
+      "checks": {
+        "none": "não rodou",
+        "pass": "passam",
+        "fail": "falham",
+        "skip": "não existem"
+      },
+      "review": {
+        "none": "não rodou",
+        "partial": "3 de 5",
+        "pass": "todos"
+      },
+      "on": "sim",
+      "off": "não"
+    },
+    "presets": "Ou pule para um final",
+    "say": "Dizer “está pronto”",
+    "said": "Pronto, está tudo funcionando.",
+    "unmoved": "O número não se mexeu. Dizer não é prova.",
+    "bar": "A barra acima do seu prompt",
+    "code": "A regra, como a página está rodando",
+    "announce": "A barra diz"
+  },
+  "team": {
+    "eyebrow": "A equipe",
+    "title": "Quem escolhe quem trabalha é o plugin, não o modelo.",
+    "columns": {
+      "agent": "Agente",
+      "when": "Quando roda",
+      "model": "Modelo",
+      "writes": "Pode escrever"
+    },
+    "roles": [
+      {
+        "name": "scout",
+        "when": "achar onde a mudança mora, até 3 de uma vez",
+        "model": "Haiku",
+        "writes": "nada"
+      },
+      {
+        "name": "tester",
+        "when": "antes de qualquer código, escrevendo testes dos seus critérios",
+        "model": "Sonnet, Opus em trabalho sensível ou difícil",
+        "writes": "só testes"
+      },
+      {
+        "name": "worker",
+        "when": "um por passo do plano, até 5 ao mesmo tempo",
+        "model": "por dificuldade, abaixo",
+        "writes": "os arquivos do passo"
+      },
+      {
+        "name": "reviewer",
+        "when": "3 ou mais arquivos de código, passo difícil ou arquivo sensível",
+        "model": "Sonnet, duas passagens em Opus se sensível",
+        "writes": "nada"
+      },
+      {
+        "name": "architect",
+        "when": "decisão de desenho com várias respostas razoáveis",
+        "model": "Opus",
+        "writes": "nada"
+      }
+    ],
+    "ladder": {
+      "title": "Um passo começa o mais barato possível.",
+      "lead": "Cada falha sobe um degrau, e o Haiku pensa mais antes de o modelo mudar.",
+      "level": "Nível do passo",
+      "levels": {
+        "trivial": "trivial",
+        "easy": "easy",
+        "normal": "normal",
+        "hard": "hard"
+      },
+      "sensitive": "Mexe em arquivo sensível",
+      "fail": "Fazer falhar",
+      "reset": "Recomeçar",
+      "attempt": "Tentativa",
+      "back": "Duas tentativas sem sucesso: o passo volta para a sessão principal.",
+      "effort": {
+        "low": "esforço baixo",
+        "medium": "esforço médio",
+        "high": "esforço alto"
+      }
+    }
+  },
+  "never": {
+    "eyebrow": "O que ele nunca faz",
+    "items": [
+      {
+        "title": "Commit ou push.",
+        "text": "O seu histórico é seu."
+      },
+      {
+        "title": "Deixar um agente escrever fora dos arquivos dele.",
+        "text": "O worker só escreve nos arquivos do passo, o testador só em testes. Comando de shell que escreve arquivo é recusado para os dois."
+      },
+      {
+        "title": "Rodar um comando que você não aprovou.",
+        "text": "Os comandos de verificação só rodam depois que você aprova aquela lista exata."
+      },
+      {
+        "title": "Culpar você pelo que já estava quebrado.",
+        "text": "Os checks rodam uma vez antes de qualquer mudança. Só linha de erro nova bloqueia."
+      },
+      {
+        "title": "Encher seu contexto de ruído.",
+        "text": "Saída longa de comando é cortada no que importa e fica pesquisável localmente."
+      },
+      {
+        "title": "Esquecer.",
+        "text": "Uma tarefa fechada deixa até três linhas para a próxima que mexer no mesmo lugar."
+      }
+    ]
+  },
+  "stands": {
+    "eyebrow": "Em que pé está",
+    "title": "É novo, e não diz que é mais rápido nem mais barato.",
+    "body": "A única comparação lado a lado até agora, numa tarefa pequena contra outro orquestrador, deu empate: a mesma nota nos testes escondidos, custo e tempo parecidos. O que ele oferece é mais estreito: o número não pode ser inflado na conversa.",
+    "edges": "Arestas conhecidas",
+    "list": [
+      "Às vezes o modelo escreve o plano no chat e para. Responda “registre o plano”.",
+      "Uma dependência que o plano esquece de declarar pode desperdiçar um worker.",
+      "Uma tarefa por repositório de cada vez, e diffs acima de 150 mil caracteres precisam ser divididos."
+    ]
+  },
+  "install": {
+    "eyebrow": "Instalar",
+    "title": "A última célula é sua.",
+    "lead": "No campo de digitação de uma sessão do Claude Code no terminal. Responda y para adicionar o marketplace e escolha o escopo.",
+    "steps": [
+      {
+        "label": "Instale o plugin",
+        "command": "/plugin install stillat99 --marketplace LuisPeixoto/stillat99"
+      },
+      {
+        "label": "Dê uma tarefa",
+        "command": "/stillat99:start aplique o desconto no preço do card do produto"
+      },
+      {
+        "label": "Ou um bug",
+        "command": "/stillat99:debug o botão salvar perde o nome digitado"
+      }
+    ],
+    "requirements": "Claude Code 2.1.287 ou mais novo · um repositório git · macOS ou Linux",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "lastCell": "Copiar o comando de instalação",
+    "after": "Copiado. Ainda 99: copiar não é prova."
+  },
+  "footer": {
+    "license": "MIT © Luis Peixoto",
+    "readme": "README",
+    "changelog": "Changelog",
+    "source": "Código"
+  },
+  "notFound": {
+    "title": "Página não encontrada, stillat99",
+    "heading": "Ainda 404.",
+    "text": "Esta página não existe, ou mudou de lugar.",
+    "home": "Voltar ao começo"
+  }
+}

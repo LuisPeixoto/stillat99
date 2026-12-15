@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{t.meta.title}}</title>
+<meta name="description" content="{{t.meta.description}}">
+<meta name="author" content="Luis Peixoto">
+<meta name="theme-color" content="#F2A93B">
+{{{head}}}
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="{{font}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{css}}">
+<script type="module" src="{{js}}"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{t.nav.skip}}</a>
+
+<div class="gate">
+  <div class="stage">
+    <header class="hero">
+      <p class="sig">stillat99<span class="cursor" aria-hidden="true"></span></p>
+      <nav class="top" aria-label="stillat99">
+        <a href="#run">{{t.nav.run}}</a>
+        <a href="#try">{{t.nav.try}}</a>
+        <a href="#team">{{t.nav.team}}</a>
+        <a href="#install">{{t.nav.install}}</a>
+        <a href="https://github.com/LuisPeixoto/stillat99">{{t.nav.github}}</a>
+        <a href="{{otherHref}}" hreflang="{{otherLang}}" lang="{{otherLang}}">{{t.nav.other}}</a>
+      </nav>
+      <div class="nine" aria-hidden="true">{{{nine}}}</div>
+      <div class="claim">
+        <p class="kicker">{{t.hero.kicker}}</p>
+        <h1>{{t.hero.title}}</h1>
+        <p>{{t.hero.lead}}</p>
+      </div>
+      <div class="get">
+        <p class="label">{{t.hero.installLabel}}</p>
+        <div class="command">
+          <code>{{t.install.steps.0.command}}</code>
+          <button type="button" data-copy="{{t.install.steps.0.command}}" data-done="{{t.install.copied}}">{{t.install.copy}}</button>
+        </div>
+      </div>
+      <p class="into" aria-hidden="true">{{t.hero.scroll}} <span>↓</span></p>
+      <div class="hole"><span class="sr">{{t.hero.hole}}</span></div>
+    </header>
+
+    <section class="portal dark" aria-labelledby="why-quote">
+      <div class="why">
+        <h2 id="why-quote">{{t.why.quote}}</h2>
+        <p class="sub">{{t.why.sub}}</p>
+        <p class="lead">{{t.why.lead}}</p>
+        <ol class="proofs">{{{proofs}}}</ol>
+      </div>
+    </section>
+  </div>
+</div>
+
+<main id="main" tabindex="-1">
+  <section class="run dark" id="run" tabindex="-1" aria-labelledby="run-title">
+    <header class="heading">
+      <p class="eyebrow">{{t.run.eyebrow}}</p>
+      <h2 id="run-title">{{t.run.title}}</h2>
+      <p>{{t.run.lead}}</p>
+    </header>
+    {{{runChart}}}
+    <p class="note">{{t.run.note}}</p>
+    <ul class="facts">{{{facts}}}</ul>
+  </section>
+
+  <section class="try dark" id="try" tabindex="-1" aria-labelledby="try-title">
+    <header class="heading">
+      <p class="eyebrow">{{t.try.eyebrow}}</p>
+      <h2 id="try-title">{{t.try.title}}</h2>
+      <p>{{t.try.lead}}</p>
+    </header>
+    {{{instrument}}}
+    <details class="source">
+      <summary>{{t.try.code}} <span>hooks/core.ts</span></summary>
+      <pre><code>{{{source}}}</code></pre>
+    </details>
+  </section>
+
+  <section class="team amber" id="team" tabindex="-1" aria-labelledby="team-title">
+    <header class="heading">
+      <p class="eyebrow">{{t.team.eyebrow}}</p>
+      <h2 id="team-title">{{t.team.title}}</h2>
+    </header>
+    <table class="roles">
+      <thead><tr><th>{{t.team.columns.agent}}</th><th>{{t.team.columns.when}}</th><th>{{t.team.columns.model}}</th><th>{{t.team.columns.writes}}</th></tr></thead>
+      <tbody>{{{roles}}}</tbody>
+    </table>
+    {{{ladder}}}
+  </section>
+
+  <section class="never dark" aria-labelledby="never-title">
+    <header class="heading">
+      <h2 id="never-title">{{t.never.eyebrow}}</h2>
+    </header>
+    <ul class="refusals">{{{never}}}</ul>
+  </section>
+
+  <section class="stands dark" aria-labelledby="stands-title">
+    <header class="heading">
+      <p class="eyebrow">{{t.stands.eyebrow}}</p>
+      <h2 id="stands-title">{{t.stands.title}}</h2>
+      <p>{{t.stands.body}}</p>
+    </header>
+    <div class="edges">
+      <h3>{{t.stands.edges}}</h3>
+      <ul>{{{edges}}}</ul>
+    </div>
+  </section>
+
+  <section class="install amber" id="install" tabindex="-1" aria-labelledby="install-title">
+    <header class="heading">
+      <p class="eyebrow">{{t.install.eyebrow}}</p>
+      <h2 id="install-title">{{t.install.title}}</h2>
+      <p>{{t.install.lead}}</p>
+    </header>
+    <ol class="commands">{{{commands}}}</ol>
+    <p class="requirements">{{t.install.requirements}}</p>
+    <div class="hundred">
+      <div class="field">{{{field}}}<button type="button" class="last" data-copy="{{t.install.steps.0.command}}" aria-label="{{t.install.lastCell}}"></button></div>
+      <div class="verdict">
+        <p class="count">99</p>
+        <p class="ask">{{t.install.lastCell}} <span aria-hidden="true">→</span></p>
+        <p class="after" role="status" hidden>{{t.install.after}}</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot dark">
+  <p>{{t.footer.license}}</p>
+  <nav aria-label="{{t.footer.source}}">
+    <a href="https://github.com/LuisPeixoto/stillat99">{{t.footer.source}}</a>
+    <a href="https://github.com/LuisPeixoto/stillat99#readme">{{t.footer.readme}}</a>
+    <a href="https://github.com/LuisPeixoto/stillat99/blob/main/CHANGELOG.md">{{t.footer.changelog}}</a>
+    <a href="{{otherHref}}" hreflang="{{otherLang}}" lang="{{otherLang}}">{{t.nav.other}}</a>
+  </nav>
+</footer>
+
+<div class="meter" aria-hidden="true">{{{meter}}}</div>
+</body>
+</html>
