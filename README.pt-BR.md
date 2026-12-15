@@ -67,29 +67,36 @@ stillat99 ▓▓▓▓▓▓▓░░░ 70% · checks failed (fix 1 of 2) · it
 Approve this plan?
 
 Steps:
-1. [normal] refund(): deadline, quantities and shipping rules
-2. [easy] refundReceipt(): the receipt text, built on step 1
+1. [haiku · low] src/tax.ts: tax(cents) is 8% of the value, rounded as the project does
+2. [haiku · high] src/installments.ts: installments(cents, n), exact sum, remainder to the first
+3. [haiku · low] src/points.ts: points(cents), one per full R$ 10
+4. [haiku · high] src/summary.ts: summary(cents, n), using the three signatures above
 
-Agents, in order: 1 then 2
+Agents, in order: 1 + 2 + 3 + 4
 
 Done when:
-1. a return is accepted up to day 7 after delivery and refused on day 8
-2. shipping comes back only when every item does
+1. tax(cents) returns 8% of cents rounded with percentOf
+2. installments(10000, 3) = [3334, 3333, 3333]
+3. points(999) = 0, points(1000) = 1, points(2599) = 2
+4. each module has its own test and `npm test` passes
 ```
 
 **A lista de quem trabalhou**, no final:
 
 ```
-Agents used: 4
-- tester · sonnet · tests · 49s
-- worker · opus · step 1 · 20s
-- worker · haiku · step 2 · 8s
-- reviewer · sonnet · defects review · 26s
+Agents used: 6
+- tester · sonnet · medium · tests · 20s · ~$0.065
+- worker · haiku · low · step 1 · 4s · ~$0.001
+- worker · haiku · low · step 3 · 4s · ~$0.001
+- worker · haiku · high · step 4 · 5s · ~$0.001
+- worker · haiku · high · step 2 · 6s · ~$0.001
+- reviewer · sonnet · high · defects · 18s · ~$0.053
+Agents cost, estimated at API prices: ~$0.12
 ```
 
 ## Como uma tarefa anda
 
-<img src="assets/flow.svg" width="100%" alt="Plano, que você aprova. Testador, cujos testes precisam falhar primeiro. Workers, até três ao mesmo tempo. Verificações, em que só erro novo conta. Verificação final por um modelo que não escreveu o código.">
+<img src="assets/flow.svg" width="100%" alt="Plano, que você aprova. Testador, cujos testes precisam falhar primeiro. Workers, até cinco ao mesmo tempo. Verificações, em que só erro novo conta. Verificação final por um modelo que não escreveu o código.">
 
 ## O número
 
@@ -118,12 +125,25 @@ Quem dispara os agentes e escolhe o modelo de cada um é o plugin, não o modelo
 |---|---|---|
 | **scout** | achar onde a mudança mora, até 3 de uma vez | Haiku |
 | **tester** | antes de qualquer código: escreve testes a partir dos seus critérios | Sonnet; Opus em arquivo sensível |
-| **worker** | um por passo do plano, lado a lado quando não dividem arquivo | por dificuldade: Haiku, Sonnet, Opus; um nível acima após falha |
-| **reviewer** | 3 ou mais arquivos de código, passo difícil ou arquivo sensível | Sonnet; duas passagens em Opus se sensível |
-| **architect** | decisão de desenho com várias respostas razoáveis | Opus |
+| **worker** | um por passo do plano, até cinco ao mesmo tempo; um passo começa assim que outro termina | por dificuldade, veja abaixo |
+| **reviewer** | 3 ou mais arquivos de código, passo difícil ou arquivo sensível | Sonnet, esforço alto; duas passagens em Opus se sensível |
+| **architect** | decisão de desenho com várias respostas razoáveis | Opus, esforço alto |
 
-Plano de um passo é feito sem workers. "Sensível" é uma palavra inteira do caminho, como `auth`,
-`payment` ou `migration`.
+**Modelo e esforço** (effort) do worker saem do nível do passo. Cada falha sobe o passo um degrau, e o
+Haiku pensa mais antes de o modelo mudar:
+
+| Nível | Para | Começa em |
+|---|---|---|
+| `trivial` | um texto, uma constante, um renomear | Haiku, esforço baixo |
+| `easy` | segue um padrão que já existe | Haiku, esforço alto |
+| `normal` | lógica comum | Sonnet, esforço médio |
+| `hard`, ou arquivo sensível | concorrência, dinheiro, segurança | Opus, esforço alto |
+
+Um plano que põe mais de três arquivos num passo, ou lista passos sem arquivos, volta **uma vez** para ser
+dividido, porque passos sem arquivo em comum rodam lado a lado. Plano de um passo pequeno é feito sem
+workers: um agente para ele custaria mais do que economiza. O worker que só precisa do código de outro
+passo avisa, espera por ele e não perde tentativa. "Sensível" é uma palavra inteira do caminho, como
+`auth`, `payment` ou `migration`.
 
 ## Feito para não atrapalhar
 
@@ -160,8 +180,9 @@ Claude Code 2.1.287 ou mais novo · um repositório git · macOS ou Linux
 
 O stillat99 é novo, e esta página não afirma que ele é mais barato ou mais rápido que nada. A única
 comparação lado a lado até agora, numa tarefa pequena contra outro orquestrador, deu empate: a mesma
-nota nos testes escondidos, custo e tempo parecidos. O que ele oferece é mais estreito: **o número não
-pode ser inflado na conversa.**
+nota nos testes escondidos, custo e tempo parecidos. A versão 0.9.0 contra a 0.8.0, uma execução de cada
+no mesmo pedido: 71 s e US$ 0,27 contra 87 s e US$ 0,30, as duas em 100%. Uma execução de cada é ruído,
+não prova. O que ele oferece é mais estreito: **o número não pode ser inflado na conversa.**
 
 Arestas conhecidas:
 

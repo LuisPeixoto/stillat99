@@ -3,6 +3,23 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-15
+
+### Added
+- Each worker now has an effort as well as a model. A new `trivial` level starts on Haiku with low effort,
+  `easy` on Haiku with high effort, `normal` on Sonnet with medium effort, `hard` on Opus with high effort.
+  A failure moves the step one rung up. The tester and the reviewer have an effort too.
+- A plan that puts more than three files in one step, or lists steps with no files, is sent back once to
+  be split, before the person is asked.
+- A step can carry `context`: what exploring already found, so its agent does not search again.
+- The bill of agents shows effort and an estimated cost per agent and in total.
+
+### Changed
+- Steps run from a queue: one starts the moment another ends, instead of waiting for the slowest of its
+  group. Up to five run at once, within what the session allows.
+- A worker that only lacks the code of another step answers `BLOCKED: needs step N`, waits for that step and
+  loses no attempt.
+
 ## [0.8.0] - 2026-12-14
 
 ### Added
