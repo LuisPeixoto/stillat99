@@ -1,30 +1,32 @@
 <p align="center">
-  <img src="assets/hero.svg" width="100%" alt="stillat99: uma barra de progresso que fica em 99 por cento até haver prova">
+  <img src="assets/hero.pt-BR.svg" width="100%" alt="stillat99. 99% ainda não é pronto: a porcentagem de conclusão vem de evidência, não do modelo.">
 </p>
 
 <p align="center">
-  <a href="https://github.com/LuisPeixoto/stillat99/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/LuisPeixoto/stillat99/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Claude Code 2.1.287 or later" src="https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.287-f2a93b">
-  <img alt="macOS and Linux" src="https://img.shields.io/badge/macOS_·_Linux-0d1117">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
+  <a href="https://github.com/LuisPeixoto/stillat99/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/LuisPeixoto/stillat99/ci.yml?branch=main&style=flat-square&label=ci&labelColor=1A1208&color=3FB950"></a>
+  <a href="https://github.com/LuisPeixoto/stillat99/releases"><img alt="Versão" src="https://img.shields.io/github/v/release/LuisPeixoto/stillat99?style=flat-square&labelColor=1A1208&color=F2A93B"></a>
+  <img alt="Claude Code 2.1.287 ou mais novo" src="https://img.shields.io/badge/claude_code-%E2%89%A5_2.1.287-F2A93B?style=flat-square&labelColor=1A1208">
+  <img alt="macOS e Linux" src="https://img.shields.io/badge/macOS_%C2%B7_Linux-F2A93B?style=flat-square&labelColor=1A1208">
+  <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-F2A93B?style=flat-square&labelColor=1A1208"></a>
 </p>
 
+<h3 align="center">Seu agente diz "pronto". Está mesmo?</h3>
+
 <p align="center">
-  <b>Seu agente diz "pronto". Está mesmo?</b><br>
   O stillat99 leva uma tarefa do pedido até a prova, com uma equipe de agentes,<br>
   e mostra uma porcentagem de conclusão que o modelo não consegue digitar.
 </p>
 
 <p align="center">
-  <a href="#instalação">Instalação</a> ·
-  <a href="#o-que-aparece">O que aparece</a> ·
-  <a href="#como-uma-tarefa-anda">Como funciona</a> ·
-  <a href="#o-número">O número</a> ·
-  <a href="#a-equipe">A equipe</a> ·
+  <a href="#instalação">Instalação</a> &nbsp;·&nbsp;
+  <a href="#veja-uma-tarefa-rodando">Veja rodando</a> &nbsp;·&nbsp;
+  <a href="#o-número">O número</a> &nbsp;·&nbsp;
+  <a href="#a-equipe">A equipe</a> &nbsp;·&nbsp;
+  <a href="#em-que-pé-está">Em que pé está</a> &nbsp;·&nbsp;
   <a href="README.md">English</a>
 </p>
 
----
+<br>
 
 ## Por quê
 
@@ -33,7 +35,7 @@ ficou de fora, um teste foi afrouxado, o lint nunca rodou.
 
 O stillat99 troca a afirmação por um número calculado a partir do que aconteceu: **um plano que você
 aprovou, testes que falharam antes do código e passam depois, os comandos do seu projeto e um segundo
-modelo que não escreveu a mudança.** Sem tudo isso, a barra para antes, e diz por quê.
+modelo que não escreveu a mudança.** Sem tudo isso a barra para antes, e diz por quê.
 
 ## Instalação
 
@@ -43,79 +45,103 @@ No campo de digitação de uma sessão do Claude Code no terminal:
 /plugin install stillat99 --marketplace LuisPeixoto/stillat99
 ```
 
-Responda `y` para adicionar o marketplace, escolha o escopo e rode a primeira tarefa:
+Responda `y` para adicionar o marketplace, escolha o escopo e dê a primeira tarefa:
 
 ```
 /stillat99:start aplique o desconto no valor da embalagem no card do produto
 /stillat99:debug o botão salvar perde o nome digitado
 ```
 
-Ele recebe uma frase, um link ou o número de um ticket: o que suas ferramentas MCP ou o `gh` conseguirem ler.
-Responde no seu idioma; a barra e as perguntas do plugin são em inglês.
+Uma tarefa pode ser uma frase, um link ou o número de um ticket: o que suas ferramentas MCP ou o `gh`
+conseguirem ler. Ele responde no seu idioma; a barra e as perguntas do plugin são em inglês. Roda dentro
+de um repositório git e nunca faz commit.
 
-## O que aparece
+## Veja uma tarefa rodando
 
-**Uma barra ao vivo acima do campo de digitação.** Âmbar enquanto trabalha, vermelha quando precisa de você, verde só em 100.
+Uma sessão real, gravada do pedido até o fim. A reprodução é mais rápida; o relógio da imagem é o real.
 
-```
-stillat99 ▓▓▓▓▓▓▓░░░ 70% · checks failed (fix 1 of 2) · items 3/3
-```
+<img src="assets/run.pt-BR.svg" width="100%" alt="Uma execução gravada do stillat99: a barra em cada estado por que passou, terminando em 100%.">
 
-**Um plano que você aprova antes de qualquer linha mudar**, com quem faz o quê:
+O pedido, resumido, num repositório descartável: *crie quatro funções de dinheiro, `tax`, `installments`,
+`points` e `summary`, cada uma num arquivo em `src/` com seu próprio teste em `test/`.*
+
+**Um plano que você aprova antes de qualquer linha mudar**, com quem faz o quê (o aviso dessa execução, em inglês porque o
+plugin escreve em inglês; a lista de arquivos foi omitida e as linhas longas, cortadas):
 
 ```
 Approve this plan?
 
 Steps:
-1. [haiku · low] src/tax.ts: tax(cents) is 8% of the value, rounded as the project does
-2. [haiku · high] src/installments.ts: installments(cents, n), exact sum, remainder to the first
-3. [haiku · low] src/points.ts: points(cents), one per full R$ 10
-4. [haiku · high] src/summary.ts: summary(cents, n), using the three signatures above
+1. [haiku · high] Create src/tax.js exporting `tax(cents)` …, and src/points.js exporting `points(cents)` …
+2. [opus · high] Create src/installments.js exporting `installments(cents, n)` …
+3. [haiku · high] Create src/summary.js exporting `summary(cents, n)` …
 
-Agents, in order: 1 + 2 + 3 + 4
+Team:
+- tester · opus · high · writes the tests first, from the criteria
+- round 1 (3 at the same time):
+    step 1 · worker · haiku · high · src/tax.js, src/points.js
+    step 2 · worker · opus · high · src/installments.js
+    step 3 · worker · haiku · high · src/summary.js
+- up to 5 at once. A failed step is tried again one level up, then goes back to the main session
+- reviewer · sonnet · high
 
 Done when:
-1. tax(cents) returns 8% of cents rounded with percentOf
-2. installments(10000, 3) = [3334, 3333, 3333]
-3. points(999) = 0, points(1000) = 1, points(2599) = 2
-4. each module has its own test and `npm test` passes
+1. tax(cents) in src/tax.js returns 8% of cents, rounded using percentOf
+2. installments(cents, n) in src/installments.js returns n parts that add up exactly to cents, …
+3. points(cents) in src/points.js returns one point per full 1000 cents
+4. summary(cents, n) in src/summary.js returns {tax, total, installments, points} …
+5. Each of the four helpers has its own test file under test/ and npm test passes
 ```
 
-**A lista de quem trabalhou**, no final:
+**Quem trabalhou**, no relatório final da mesma execução:
 
-```
-Agents used: 6
-- tester · sonnet · medium · tests · 20s · ~$0.065
-- worker · haiku · low · step 1 · 4s · ~$0.001
-- worker · haiku · low · step 3 · 4s · ~$0.001
-- worker · haiku · high · step 4 · 5s · ~$0.001
-- worker · haiku · high · step 2 · 6s · ~$0.001
-- reviewer · sonnet · high · defects · 18s · ~$0.053
-Agents cost, estimated at API prices: ~$0.12
-```
+| Agente | Modelo e esforço | Trabalho |
+|---|---|---|
+| tester | Opus, alto | os testes, antes de qualquer código |
+| worker | Haiku, alto | `tax`, `points` |
+| worker | Opus, alto | `installments` |
+| worker | Haiku, alto | `summary` |
+| reviewer | Sonnet, alto | a revisão do diff |
 
-## Como uma tarefa anda
-
-<img src="assets/flow.svg" width="100%" alt="Plano, que você aprova. Testador, cujos testes precisam falhar primeiro. Workers, até cinco ao mesmo tempo. Verificações, em que só erro novo conta. Verificação final por um modelo que não escreveu o código.">
+Do pedido aos 100% levou 1 min 44 s, com 20 testes passando. Os agentes custaram cerca de US$ 0,32,
+estimado a preço de API. O relatório também disse o que ninguém tinha pedido: o `installments` não confere
+o `n`, então `n = 0` perde o valor. Ele deixou como estava e avisou.
 
 ## O número
+
+A porcentagem não fica guardada em lugar nenhum. Ela é calculada, a cada vez, a partir do que aconteceu.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/number-dark.pt-BR.svg">
+  <img src="assets/number-light.pt-BR.svg" width="100%" alt="O número, em escala: 100 células. Com prova ele passa por 10, 20, 70 e 85 e chega a 100. Com uma coisa sem prova a última célula fica vazia e ele para em 99.">
+</picture>
 
 | Chega em | O que precisou acontecer |
 |---|---|
 | 10% | o plano foi escrito |
 | 20% | **você** aprovou |
 | 20 a 70% | passos do plano feitos; com agentes, um passo só conta se os arquivos dele mudaram de fato |
-| 85% | os comandos de build, tipos e testes passam, e a reprodução, se for um bug |
-| 100% | um modelo separado, que viu só o diff e não o escreveu, confirma todos os critérios |
+| 85% | os comandos de build, tipos e testes passam, e a reprodução também, se for um bug |
+| 100% | um modelo separado, que não escreveu a mudança, confirma todos os critérios e não aponta nada que bloqueie |
 
-Mede trabalho concluído, não tempo restante.
+Mede trabalho concluído, não tempo restante. Se a verificação encontra um problema, a barra mostra quantos
+critérios já foram atendidos (por exemplo 92%) e a tarefa volta para a correção.
 
-<img src="assets/at-99.svg" width="100%" alt="O que segura uma tarefa em 99: não há teste, bug nunca visto falhando, testes verdes cedo demais, critério sem teste, falhas antigas, testes não independentes">
+### Cinco jeitos de terminar em 99
 
-Param em 99%: projeto sem comando de verificação, bug nunca reproduzido, testes que passam antes do
-código ou que o comando de teste não roda, critério sem teste, falha antiga e testador que não terminou.
-Apagar ou pular uma checagem do testador reprova. Editar código depois da checagem descarta a prova.
-Depois de duas correções sem sucesso, a tarefa bloqueia até você liberar.
+Algumas tarefas acabam e ainda assim faltam provas. A barra fecha em 99 e diz qual prova faltou, com
+estas palavras:
+
+| A barra diz | O que faltou |
+|---|---|
+| `done, no automatic checks` | o projeto não tem nenhum comando que verifique algo |
+| `done, bug never reproduced` | corrigir um bug que ninguém viu falhar não prova nada |
+| `done, tests not proven` | os testes passavam antes de o código existir, o comando de teste nunca os rodou, ou o testador não terminou |
+| `done, some criteria untested` | uma coisa que você pediu não tem teste por trás |
+| `done, old failures remain` | seu lint ou seus testes já estavam quebrados antes, e continuam |
+
+Apagar ou pular uma checagem do testador reprova a verificação. Editar código depois de uma checagem
+descarta aquela prova. Depois de duas correções sem sucesso, a tarefa bloqueia até você liberar.
 
 ## A equipe
 
@@ -123,10 +149,10 @@ Quem dispara os agentes e escolhe o modelo de cada um é o plugin, não o modelo
 
 | Agente | Quando roda | Modelo |
 |---|---|---|
-| **scout** | achar onde a mudança mora, até 3 de uma vez | Haiku |
+| **scout** | achar onde a mudança mora; até 3 de uma vez | Haiku |
 | **tester** | antes de qualquer código: escreve testes a partir dos seus critérios | Sonnet; Opus em arquivo sensível |
-| **worker** | um por passo do plano, até cinco ao mesmo tempo; um passo começa assim que outro termina | por dificuldade, veja abaixo |
-| **reviewer** | 3 ou mais arquivos de código, passo difícil ou arquivo sensível | Sonnet, esforço alto; duas passagens em Opus se sensível |
+| **worker** | um por passo do plano, até 5 ao mesmo tempo; um passo começa assim que outro termina | por dificuldade, abaixo |
+| **reviewer** | 3 ou mais arquivos de código, um passo difícil ou arquivo sensível | Sonnet, esforço alto; duas passagens em Opus se sensível |
 | **architect** | decisão de desenho com várias respostas razoáveis | Opus, esforço alto |
 
 **Modelo e esforço** (effort) do worker saem do nível do passo. Cada falha sobe o passo um degrau, e o
@@ -145,44 +171,56 @@ workers: um agente para ele custaria mais do que economiza. O worker que só pre
 passo avisa, espera por ele e não perde tentativa. "Sensível" é uma palavra inteira do caminho, como
 `auth`, `payment` ou `migration`.
 
-## Feito para não atrapalhar
+## O que ele nunca faz
 
-- **Nunca faz commit nem push.**
-- **Agentes cercados.** O worker só escreve nos arquivos do passo dele; o testador, só em testes.
-- **Seus comandos, sua aprovação.** Só rodam depois que você aprova aquela lista exata.
-- **O que já estava quebrado não é culpa da tarefa.** As verificações rodam uma vez antes de qualquer
-  mudança. Falha antiga não bloqueia; só linha de erro nova.
-- **Contexto mais limpo.** Saída longa de comando é cortada no que importa e fica pesquisável num índice
-  SQLite local.
-- **Ele lembra.** Uma tarefa fechada deixa até três linhas para a próxima que mexer no mesmo lugar.
+- **Commit ou push.** O seu histórico é seu.
+- **Deixar um agente escrever fora dos arquivos dele.** O worker só escreve nos arquivos do passo; o
+  testador, só em testes. Comando de shell que escreve arquivo é recusado para os dois.
+- **Rodar um comando que você não aprovou.** Os comandos de verificação só rodam depois que você aprova
+  aquela lista exata.
+- **Culpar você pelo que já estava quebrado.** As verificações rodam uma vez antes de qualquer mudança.
+  Falha antiga não bloqueia; só linha de erro nova.
+- **Encher seu contexto de ruído.** Saída longa de comando é cortada no que importa e fica pesquisável
+  num índice SQLite local.
+- **Esquecer.** Uma tarefa fechada deixa até três linhas para a próxima que mexer no mesmo lugar.
 
 <details>
 <summary><b>Mais detalhes</b></summary>
 
-**Comandos de verificação** são detectados nos manifestos ou lidos de `.stillat99/checks.json`. Um script
-`quality:check` substitui o `lint`. Depois de aprovados, rodam pelo `sh` **sem novo pedido de permissão**,
-e uma lista alterada é perguntada de novo. Aprovar `npm run test` aprova o que esse script fizer, então
-leia-o em repositórios em que você não confia.
+<br>
 
-**Saída curta.** Comandos de leitura (`cat`, `rg`, `git diff`...) nunca são cortados. Precisa de um
-`sqlite3` com FTS5.
+**Bugs.** O `/stillat99:debug` proíbe correção antes de se saber a causa. Exige um comando que falha por
+causa do bug, rodado e visto falhando antes da primeira edição; o mesmo comando precisa passar depois. Sem
+isso, a tarefa para em 99.
 
-**Estado** fica no armazenamento do plugin, fora do repositório. `.stillat99/task.md` é uma cópia
-legível; coloque `.stillat99/` no seu `.gitignore`.
+**Comandos de verificação** são detectados nos manifestos (`package.json`, `Cargo.toml`, `go.mod`,
+`pom.xml`, `gradlew`, `pyproject.toml`) ou lidos de `.stillat99/checks.json`. Um script `quality:check`
+substitui o `lint`. Depois de aprovados, rodam pelo `sh` **sem novo pedido de permissão**, e uma lista
+alterada é perguntada de novo. Aprovar `npm run test` aprova o que esse script fizer, então leia-o em
+repositórios em que você não confia. Você pode versionar o `.stillat99/checks.json` para dividir a lista
+com o time.
+
+**Saída curta.** Comandos de leitura (`cat`, `rg`, `git diff`...) nunca são cortados. Um comando que falhou
+fica como está, exceto que uma checagem que falhou é indexada inteira. Precisa de um `sqlite3` com FTS5.
+
+**Estado** fica no armazenamento do plugin, fora do repositório, então editar arquivos não mexe no número.
+O `.stillat99/task.md` é uma cópia legível, e o plugin já mantém os próprios arquivos de estado fora do git.
+
+**Regras de revisão** para TypeScript, React Native, Rust, backend e arquivos de interface só são dadas ao
+modelo de verificação quando o diff toca esse tipo de arquivo.
+
+**A barra** é âmbar enquanto trabalha, vermelha quando uma checagem falhou ou a tarefa está bloqueada, e
+verde só em 100.
 
 </details>
-
-## Requisitos
-
-Claude Code 2.1.287 ou mais novo · um repositório git · macOS ou Linux
 
 ## Em que pé está
 
 O stillat99 é novo, e esta página não afirma que ele é mais barato ou mais rápido que nada. A única
-comparação lado a lado até agora, numa tarefa pequena contra outro orquestrador, deu empate: a mesma
-nota nos testes escondidos, custo e tempo parecidos. A versão 0.9.0 contra a 0.8.0, uma execução de cada
-no mesmo pedido: 71 s e US$ 0,27 contra 87 s e US$ 0,30, as duas em 100%. Uma execução de cada é ruído,
-não prova. O que ele oferece é mais estreito: **o número não pode ser inflado na conversa.**
+comparação lado a lado até agora, numa tarefa pequena contra outro orquestrador, deu empate: a mesma nota
+nos testes escondidos, custo e tempo parecidos. A versão 0.9.0 contra a 0.8.0, uma execução de cada no
+mesmo pedido: 71 s e US$ 0,27 contra 87 s e US$ 0,30, as duas em 100%. Uma execução de cada é ruído, não
+prova. O que ele oferece é mais estreito: **o número não pode ser inflado na conversa.**
 
 Arestas conhecidas:
 
@@ -190,11 +228,20 @@ Arestas conhecidas:
 - Uma dependência que o plano esquece de declarar pode desperdiçar um worker.
 - Uma tarefa por repositório de cada vez, e diffs acima de 150 mil caracteres precisam ser divididos.
 
+## Requisitos
+
+Claude Code 2.1.287 ou mais novo · um repositório git · macOS ou Linux
+
 ## Contribuir
 
 Relato de problema em tarefa real é o mais útil que você pode mandar. Veja
-[CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) e [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) e [SECURITY.md](SECURITY.md). A identidade
+visual do projeto, e como refazê-la, está em [assets/BRAND.md](assets/BRAND.md).
 
 ## Licença
 
 [MIT](LICENSE) © Luis Peixoto
+
+<br>
+
+<img src="assets/closing.pt-BR.svg" width="100%" alt="100, conquistado, não digitado.">
