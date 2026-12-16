@@ -5,6 +5,7 @@ import {
   EMPTY, callFor, checkConfig, forbidden, isPrivate, matches, mergeConfig, ollamaHas, outsidePrompt, parseCodex, parseConfig, parseOpenCode, parseReview, patchProblem, providersOf, resolve, whyNotOutside,
 } from './external'
 import type { Config } from './external'
+import { pathOf } from './shell'
 import { chainOf, label, linkLabel, linkOf, nextWave, runSteps, teamPlan, teamTable, waves } from './team'
 
 const must = (text: string, source: 'project' | 'global' = 'project') => {
@@ -84,6 +85,8 @@ test('credentials, sensitive code and banned paths never leave', () => {
   expect(forbidden('src/ui/x.ts', ['src/legacy/**'])).toBeNull()
   expect(whyNotOutside([], [])).toContain('no files')
   expect(whyNotOutside(['src/a.ts', '.env'], [])).toContain('.env')
+  // The copy holds the project only: a file of another folder cannot be given to an outside model.
+  expect(whyNotOutside(['src/a.ts', '/work/other-repo/src/b.ts'], [])).toContain('outside the project')
 })
 
 test('with no configuration nothing changes', () => {
@@ -413,4 +416,10 @@ test('a plan without outside models reads as before', () => {
   expect(teamPlan({ files: ['a.ts', 'b.ts'], items: plain })).not.toContain('outside')
   const config: Config = EMPTY
   expect(resolve(step(), config).chain).toEqual([])
+})
+
+test('a file of another repository is read by its full path, so a change there is seen', () => {
+  expect(pathOf('/repo', 'src/a.ts')).toBe('/repo/src/a.ts')
+  // Under the root it would be /repo//work/lib/b.ts, which never exists: every step on it looked like "changed nothing".
+  expect(pathOf('/repo', '/work/lib/b.ts')).toBe('/work/lib/b.ts')
 })

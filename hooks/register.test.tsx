@@ -984,6 +984,8 @@ test('starting a task tells Claude which outside models exist and when to use th
   expect(started).toContain('- codex · OpenAI (Codex) · strength 2 · for: routine')
   expect(started).toContain('Never sent out: src/legacy/**')
   expect(started).toContain('`asked`')
+  // The models are there to be used: routine steps go to them unless a decision is involved.
+  expect(started).toContain('give every routine step to the one whose "for" fits it')
   world.files[GLOBAL_FILE] = ''
   delete world.files[GLOBAL_FILE]
   expect(await call($, { action: 'start', request: 'y' })).not.toContain('Outside models')

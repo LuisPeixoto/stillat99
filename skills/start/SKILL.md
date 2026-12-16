@@ -39,10 +39,12 @@ on your own.
      Put in `context` what you already found for that step (`path:line`, the pattern to copy) so its
      agent does not search again. Plan no step for writing tests: the tester does that. A plan of one
      small step stays with you: an agent for it would cost more than it saves.
-   - **Outside models.** When `start` lists outside models, you may give a routine step to one: set
-     `executor` to its name and `why` to one line (shown to the person). Routine means up to 3 files, a
-     pattern to copy and no judgement; anything that needs a decision, and anything about login, payment,
-     security or migrations, stays with Claude. Set `type` ("docs", "refactor", "ui"...) when the person's
+   - **Outside models.** When `start` lists outside models, the person registered them to be used: give each
+     routine step to the one whose "for" fits it, with `executor` set to its name and `why` to one line (shown
+     to the person), and pick the weakest that fits. Routine means up to 3 files, a pattern to copy and no
+     judgement: texts, docs, constants, renames, small changes that follow code already there. Anything that
+     needs a decision, and anything about login, payment, security or migrations, stays with Claude. Say in the
+     plan, in one line, which steps you kept and why, so the person can ask for another choice. Set `type` ("docs", "refactor", "ui"...) when the person's
      rules may be about it. When the person names a model for a step ("use Codex for this"), put exactly
      that name in the step's `asked`: it beats every rule except a ban. Never name a model the person did
      not ask for in `asked`. The tool applies the bans, rules and limits and shows the person who gets which
