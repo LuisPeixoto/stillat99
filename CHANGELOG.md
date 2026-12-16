@@ -3,7 +3,7 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.1] - 2026-12-16
 
 ### Fixed
 - With outside models registered and no rule, Claude kept every step to itself, because it was told to delegate "only"
