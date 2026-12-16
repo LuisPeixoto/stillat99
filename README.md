@@ -51,6 +51,7 @@ Answer `y` to add the marketplace, choose a scope, then give it a task:
 ```
 /stillat99:start add a discount to the package price on the product card
 /stillat99:debug the save button loses the typed name
+/stillat99:models choose which other AIs may take routine steps
 ```
 
 A task can be a sentence, a link or a ticket key: whatever your MCP tools or `gh` can read. It runs
@@ -172,9 +173,51 @@ without workers: an agent for it would cost more than it saves. A worker that on
 another step says so, waits for it and loses no attempt. "Sensitive" means a whole word of the path,
 such as `auth`, `payment` or `migration`.
 
+### Other AIs on routine steps
+
+Out of the box every worker is Claude. If you register other models, Claude can hand them the routine steps
+while it plans and reviews: **Codex**, **OpenCode** (including OpenCode Go) and **Ollama**, side by side with
+the Claude workers. Nothing changes until you do, and nothing is sent anywhere before you approve a plan.
+
+`/stillat99:models` sets it up by conversation, or write the file yourself: `~/.claude/stillat99.json` for every
+project, `.stillat99/models.json` for one (it can be committed).
+
+```json
+{
+  "models": {
+    "codex": { "provider": "codex", "model": "gpt-6-luna", "effort": "medium", "goodFor": "routine refactors", "strength": 2, "parallel": 2 },
+    "kimi":  { "provider": "opencode", "model": "opencode-go/kimi-k3", "goodFor": "texts and docs", "strength": 1 }
+  },
+  "rules": [
+    { "when": { "type": ["docs"], "level": ["trivial", "easy"], "paths": ["docs/**"] }, "use": "kimi", "must": true }
+  ],
+  "never": ["src/billing/**"],
+  "parallel": 4
+}
+```
+
+- **Rules** match by kind of work, difficulty or folder, and are required (`must`) or a preference Claude may
+  override by saying why. Ask in chat ("use Codex for this") and that step goes to it.
+- **Order of weight:** bans, then what you ask in chat, then the project's rules, then your global rules, then
+  Claude's choice. With no rule, Claude decides. The project file cannot lift a global ban.
+- **The plan shows**, for each step, the model, why, which provider gets the code, and what happens if it
+  fails. You choose `Approve`, `Approve, Claude only` or `Change it`.
+- **A failed step climbs**: a stronger outside model if there is one, then Claude one level up, then the main
+  session. The same happens when the review turns the change down.
+- **The report** says which model did each step, how long, the cost when the provider reports it (Codex
+  reports tokens only), and what was done again.
+
+The outside model works on a **copy** of the project, with its own git, so it cannot commit to yours. The copy
+leaves out credentials (`.env`, keys, `.npmrc`...), sensitive files, your bans, and any file that looks like it
+holds a key. Only changes to the step's own files come back, as a patch, and **Claude reviews it before it
+enters your project**. The tester's files never come back. The proof stays the same: `check` and `verify` run
+on your real project, so the number needs the same evidence as before. See [SECURITY.md](SECURITY.md) for what
+this does not protect.
+
 ## What it will never do
 
-- **Commit or push.** Your history is yours.
+- **Commit or push.** Your history is yours. An outside model never even sees it.
+- **Send code to another provider unasked.** The plan names who gets it, and nothing leaves before you say yes.
 - **Let an agent write outside its files.** A worker can only write the files of its step; the tester,
   only test files. Shell commands that write files are refused to both.
 - **Run a command you did not approve.** Check commands run only after you approve that exact list.

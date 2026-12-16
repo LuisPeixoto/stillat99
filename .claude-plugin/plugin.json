@@ -1,6 +1,6 @@
 {
   "name": "stillat99",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "description": "Runs one task with a team of agents and shows a completion percentage that reaches 100% only with proof: a plan you approve, tests written before the code, your own checks and an independent review.",
   "types": "./types/index.d.ts",
   "author": {
