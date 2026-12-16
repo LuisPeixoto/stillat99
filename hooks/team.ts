@@ -1,10 +1,9 @@
 // Who does what: which steps can run at the same time, and on which model. Code decides, so it
 // does not depend on the model remembering to delegate.
-import type { Item, Level, Member, Task, Tests } from '../types'
+import type { Item, Level, Link, Member, Task, Tests } from '../types'
 import { isSensitive } from './core'
 
 export const MAX_PARALLEL = 5
-const MAX_ATTEMPTS = 2
 
 export type Model = 'haiku' | 'sonnet' | 'opus'
 export type Effort = 'low' | 'medium' | 'high'
@@ -12,17 +11,48 @@ export type Rung = { model: Model; effort: Effort }
 
 // Cheapest first. A failure moves a step one rung up; Haiku costs a twentieth of Sonnet,
 // so it gets to think harder before the model changes.
-const RUNGS: readonly Rung[] = [
+export const RUNGS: readonly Rung[] = [
   { model: 'haiku', effort: 'low' },
   { model: 'haiku', effort: 'high' },
   { model: 'sonnet', effort: 'medium' },
   { model: 'opus', effort: 'high' },
 ]
-const START: Record<Level, number> = { trivial: 0, easy: 1, normal: 2, hard: 3 }
+export const START: Record<Level, number> = { trivial: 0, easy: 1, normal: 2, hard: 3 }
+
+const claude = (rung: Rung): Link => ({ by: 'claude', ...rung })
+
+/** Two attempts by Claude, one rung up after a failure: what every step gets when nothing else was chosen. */
+export function claudeChain(from: number): Link[] {
+  return [claude(RUNGS[from]!), claude(RUNGS[Math.min(RUNGS.length - 1, from + 1)]!)]
+}
+
+/** Who tries a step, in order. A plan from before outside models, or with none configured, has no chain of its own. */
+export function chainOf(item: Item): Link[] {
+  if (item.chain && item.chain.length > 0) return item.chain
+
+  return claudeChain(isSensitive(item.files) ? 3 : START[item.level])
+}
+
+/** The attempt the step is on, or the last one when they are used up. */
+export const linkOf = (item: Item): Link => {
+  const chain = chainOf(item)
+
+  return chain[Math.min(item.attempts, chain.length - 1)]!
+}
+
+const maxAttempts = (item: Item) => chainOf(item).length
 
 /** By difficulty, one rung up after a failure; sensitive files always get the strongest. */
 export function assign(item: Item): Rung {
   const base = isSensitive(item.files) ? 3 : START[item.level]
+  // After the outside attempts, the first Claude one is the step's own level.
+  const own = chainOf(item).filter((link): link is Extract<Link, { by: 'claude' }> => link.by === 'claude')
+  const current = linkOf(item)
+  if (item.chain?.length > 0 && own.length > 0) {
+    const link = current.by === 'claude' ? current : own[0]!
+
+    return { model: link.model, effort: link.effort }
+  }
 
   return RUNGS[Math.min(RUNGS.length - 1, base + item.attempts)]!
 }
@@ -30,6 +60,9 @@ export function assign(item: Item): Rung {
 export const modelFor = (item: Item) => assign(item).model
 
 export const label = (pick: Rung) => `${pick.model} · ${pick.effort}`
+
+export const linkLabel = (link: Link) =>
+  link.by === 'claude' ? label(link) : `${link.name} · ${link.model}${link.effort ? ` · ${link.effort}` : ''}`
 
 /** The tester writes what everything else is judged by, so risky work gets the strongest. */
 export function testerPick(task: Pick<Task, 'files' | 'items'>): Rung {
@@ -40,19 +73,32 @@ export function testerPick(task: Pick<Task, 'files' | 'items'>): Rung {
 
 export const reviewerPick = (isRisky: boolean): Rung => ({ model: isRisky ? 'opus' : 'sonnet', effort: 'high' })
 
-const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+export const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+
+/** How many steps may run at once on each outside model, by the name the person gave it. */
+export type Limits = Record<string, number>
+
+const outsideName = (item: Item) => {
+  const link = linkOf(item)
+
+  return link.by === 'external' ? link.name : null
+}
 
 /**
  * Open steps whose dependencies are done and that share no file with each other or with the ones
- * already running. A step with no files runs alone. `max` counts the running ones too.
+ * already running. A step with no files runs alone. `max` counts the running ones too, and `limits`
+ * caps what one outside model may carry at once.
  */
-export function nextWave(items: readonly Item[], max = MAX_PARALLEL, running: readonly number[] = []): number[] {
+export function nextWave(items: readonly Item[], max = MAX_PARALLEL, running: readonly number[] = [], limits: Limits = {}): number[] {
   const wave: number[] = []
   if (running.some(i => items[i]!.files.length === 0)) return wave
   const taken: string[] = running.flatMap(i => items[i]!.files)
+  const busy = (name: string) => [...running, ...wave].filter(i => outsideName(items[i]!) === name).length
   for (const [i, item] of items.entries()) {
     if (running.length + wave.length >= max) break
-    if (running.includes(i) || item.done || item.attempts >= MAX_ATTEMPTS || !item.after.every(n => items[n - 1]?.done)) continue
+    if (running.includes(i) || item.done || item.attempts >= maxAttempts(item) || !item.after.every(n => items[n - 1]?.done)) continue
+    const name = outsideName(item)
+    if (name !== null && limits[name] !== undefined && busy(name) >= limits[name]!) continue
     if (item.files.length === 0) {
       if (wave.length === 0 && running.length === 0) return [i]
       continue
@@ -66,10 +112,10 @@ export function nextWave(items: readonly Item[], max = MAX_PARALLEL, running: re
 }
 
 /** The order as it would run if every step succeeds, for the person to see before approving. */
-export function waves(items: readonly Item[], max = MAX_PARALLEL): number[][] {
+export function waves(items: readonly Item[], max = MAX_PARALLEL, limits: Limits = {}): number[][] {
   let left = items.map(item => ({ ...item, done: false, attempts: 0 }))
   const order: number[][] = []
-  for (let wave = nextWave(left, max); wave.length > 0; wave = nextWave(left, max)) {
+  for (let wave = nextWave(left, max, [], limits); wave.length > 0; wave = nextWave(left, max, [], limits)) {
     order.push(wave)
     left = left.map((item, i) => (wave.includes(i) ? { ...item, done: true } : item))
   }
@@ -130,13 +176,23 @@ export function fenceDenial(
   return fence.files.some(file => overlaps(path, file)) ? null : `Your step may only change: ${fence.files.join(', ')}. Not ${path}.`
 }
 
-export type Run = { text: string; ok: boolean; seconds: number; cost?: number; effort?: string }
+export type Run = {
+  text: string
+  ok: boolean
+  seconds: number
+  cost?: number
+  effort?: string
+  /** Set when the attempt was turned down: what the next one must know. */
+  feedback?: string
+  /** An outside model's own report of its use. */
+  tokens?: number
+}
 
 /** What running the steps needs from the outside. */
 export type Floor = {
   /** Changes when the files of that step do. */
   snapshot: (index: number) => Promise<string>
-  run: (index: number, rung: Rung, items: readonly Item[], earlier: readonly string[]) => Promise<Run>
+  run: (index: number, link: Link, items: readonly Item[], earlier: readonly string[]) => Promise<Run>
   /** Called when steps start (no members yet) and each time one ends. `running` names those still going. */
   progress: (items: Item[], members: Member[], running: string[]) => Promise<void>
 }
@@ -156,21 +212,21 @@ function waitsFor(items: readonly Item[], from: number, target: number, seen = n
  * running step shares a file with it, so one slow step never holds back the others. A step counts
  * only if its agent answered and its files really changed.
  */
-export async function runSteps(start: readonly Item[], max: number, floor: Floor, signal?: AbortSignal) {
+export async function runSteps(start: readonly Item[], max: number, floor: Floor, signal?: AbortSignal, limits: Limits = {}) {
   let items = [...start]
   const reports: string[] = []
   const running = new Map<number, { label: string; done: Promise<void> }>()
   const names = () => [...running.entries()].map(([i, one]) => `step ${i + 1}: ${one.label}`)
 
   const launch = (i: number) => {
-    const rung = assign(items[i]!)
-    const entry = { label: label(rung), done: Promise.resolve() }
+    const link = linkOf(items[i]!)
+    const entry = { label: linkLabel(link), done: Promise.resolve() }
     running.set(i, entry)
     entry.done = (async () => {
       const before = await floor.snapshot(i)
       let run: Run
       try {
-        run = await floor.run(i, rung, items, [...reports])
+        run = await floor.run(i, link, items, [...reports])
       } catch (error) {
         run = { text: `did not run: ${String(error)}`, ok: false, seconds: 0 }
       }
@@ -182,16 +238,22 @@ export async function runSteps(start: readonly Item[], max: number, floor: Floor
       const ok = run.ok && changed && !/^\s*BLOCKED/i.test(run.text)
       const member: Member = {
         role: 'worker',
-        model: rung.model,
-        effort: run.effort ?? rung.effort,
+        model: link.model,
+        effort: run.effort ?? link.effort,
         what: isWaiting ? `step ${i + 1} (waited for step ${wanted})` : `step ${i + 1}`,
         seconds: run.seconds,
         ok: ok || isWaiting,
         cost: run.cost,
+        ...(link.by === 'external' ? { provider: link.where, tokens: run.tokens, isLocal: !link.isRemote } : {}),
+        ...(ok || isWaiting ? {} : { problem: (run.feedback ?? (changed ? run.text : 'changed nothing')).replace(/\s+/g, ' ').slice(0, 160) }),
       }
       // A missing dependency is the plan's fault, not the agent's: no attempt is spent.
       items = items.map((item, at) =>
-        at !== i ? item : isWaiting ? { ...item, after: [...item.after, wanted] } : { ...item, done: ok, attempts: item.attempts + (ok ? 0 : 1) },
+        at !== i
+          ? item
+          : isWaiting
+            ? { ...item, after: [...item.after, wanted] }
+            : { ...item, done: ok, attempts: item.attempts + (ok ? 0 : 1), feedback: ok ? '' : (run.feedback ?? item.feedback ?? '') },
       )
       reports.push(
         isWaiting
@@ -204,7 +266,7 @@ export async function runSteps(start: readonly Item[], max: number, floor: Floor
   }
 
   while (!signal?.aborted) {
-    const ready = nextWave(items, max, [...running.keys()])
+    const ready = nextWave(items, max, [...running.keys()], limits)
     for (const i of ready) launch(i)
     if (ready.length > 0) await floor.progress(items, [], names())
     if (running.size === 0) break
@@ -230,6 +292,7 @@ export function workerPrompt(task: Task, index: number, earlier: readonly string
       : '',
     earlier.length > 0 ? `Already done by others:\n${earlier.join('\n')}` : '',
     item.attempts > 0 ? 'A previous attempt at this step failed. Read the files as they are now before changing them.' : '',
+    item.feedback ? `The last attempt, by another model, was turned down: ${item.feedback}` : '',
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -313,28 +376,36 @@ export function parseFindings(text: string): { blocking: string[]; notes: string
  * The team as the person should see it before approving: who does each step, which ones run together,
  * and the fixed roles around them. Built from the plan alone, so it shows even when nothing has run.
  */
-export function teamPlan(task: Pick<Task, 'files' | 'items'>): string {
+export function teamPlan(task: Pick<Task, 'files' | 'items'> & { limits?: Task['limits'] }): string {
   const { items } = task
+  const outside = items.some(item => linkOf(item).by === 'external')
   const tester = label(testerPick(task))
   const risky = isSensitive(task.files)
   const reviewer = items.length > 0 && (risky || task.files.filter(file => !isTestFile(file)).length >= 3 || items.some(i => i.level === 'hard'))
     ? `${label(reviewerPick(risky))}${risky ? ' ×2 (defects, security)' : ''}`
     : 'none needed, the main session verifies the diff'
   const lines = ['Team:', `- tester · ${tester} · writes the tests first, from the criteria`]
-  if (items.length < 2) {
+  if (items.length < 2 && !outside) {
     lines.push('- 1 step: the main session does it, with no worker agent (a new agent would only add start-up cost)')
   } else {
-    waves(items).forEach((wave, round) => {
+    waves(items, MAX_PARALLEL, task.limits?.models).forEach((wave, round) => {
       const together = wave.length > 1 ? ` (${wave.length} at the same time)` : ''
       lines.push(`- round ${round + 1}${together}:`)
       for (const i of wave) {
         const item = items[i]!
         const after = item.after.length > 0 ? ` · after step ${item.after.join(', ')}` : ''
         const files = item.files.length > 0 ? ` · ${item.files.join(', ')}` : ' · no files listed, runs alone'
-        lines.push(`    step ${i + 1} · worker · ${label(assign(item))}${after}${files}`)
+        const head = linkOf({ ...item, attempts: 0 })
+        lines.push(`    step ${i + 1} · ${head.by === 'external' ? 'outside model' : 'worker'} · ${linkLabel(head)}${after}${files}`)
+        if (head.by === 'external') {
+          const rest = chainOf(item).slice(1).map(linkLabel)
+          lines.push(`        ${item.why || 'chosen by configuration'} · the code of these files goes to ${head.where}`)
+          lines.push(`        if it fails or the review turns it down: ${[...rest, 'the main session'].join(' → ')}`)
+        }
       }
     })
-    lines.push(`- up to ${MAX_PARALLEL} at once. A failed step is tried again one level up, then goes back to the main session`)
+    lines.push(`- up to ${task.limits?.total || MAX_PARALLEL} at once. A failed step is tried again one level up, then goes back to the main session`)
+    if (outside) lines.push('- an outside model works on a copy and its change enters the project only after Claude reviewed it')
   }
   lines.push(`- reviewer · ${reviewer}`)
 
@@ -343,14 +414,33 @@ export function teamPlan(task: Pick<Task, 'files' | 'items'>): string {
 
 const money = (usd: number) => `~$${usd.toFixed(usd < 0.1 ? 3 : 2)}`
 
+const tokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
+
+/** What a member cost, in the words that fit: a price, a count with no price, or nothing to pay. */
+const spent = (m: Member) => {
+  if (m.cost !== undefined) return ` · ${money(m.cost)}`
+  if (m.isLocal) return ' · local, no cost'
+  if (m.provider) return `${m.tokens ? ` · ${tokens(m.tokens)} tokens` : ''} · cost not reported`
+
+  return ''
+}
+
 export const teamTable = (task: Task) => {
   if (task.team.length === 0) return ''
   const costs = task.team.flatMap(m => (m.cost === undefined ? [] : [m.cost]))
   const lines = task.team.map(
-    m => `- ${m.role} · ${m.model}${m.effort ? ` · ${m.effort}` : ''} · ${m.what} · ${m.seconds}s${m.cost === undefined ? '' : ` · ${money(m.cost)}`}${m.ok ? '' : ' · failed'}`,
+    m =>
+      `- ${m.role} · ${m.model}${m.provider ? ` via ${m.provider}` : ''}${m.effort ? ` · ${m.effort}` : ''} · ${m.what} · ${m.seconds}s${spent(m)}` +
+      `${m.ok ? '' : ` · failed${m.problem ? `: ${m.problem}` : ''}`}`,
   )
+  // A step that failed once and then counted was done again by someone else.
+  const redone = task.team.filter(m => !m.ok && m.problem && m.role === 'worker').map(m => `${m.what} (${m.model}: ${m.problem})`)
 
-  return `\nAgents used: ${task.team.length}\n${lines.join('\n')}${costs.length > 0 ? `\nAgents cost, estimated at API prices: ${money(costs.reduce((a, b) => a + b, 0))}` : ''}`
+  return (
+    `\nAgents used: ${task.team.length}\n${lines.join('\n')}` +
+    (redone.length > 0 ? `\nDone again after a failure: ${redone.join('; ')}` : '') +
+    (costs.length > 0 ? `\nAgents cost, estimated at API prices: ${money(costs.reduce((a, b) => a + b, 0))}${task.team.some(m => m.provider && m.cost !== undefined) ? ' (an outside provider\'s own figure where it gave one)' : ''}` : '')
+  )
 }
 
 /** An agent definition file: what its frontmatter says and its prompt. */

@@ -39,13 +39,22 @@ on your own.
      Put in `context` what you already found for that step (`path:line`, the pattern to copy) so its
      agent does not search again. Plan no step for writing tests: the tester does that. A plan of one
      small step stays with you: an agent for it would cost more than it saves.
+   - **Outside models.** When `start` lists outside models, you may give a routine step to one: set
+     `executor` to its name and `why` to one line (shown to the person). Routine means up to 3 files, a
+     pattern to copy and no judgement; anything that needs a decision, and anything about login, payment,
+     security or migrations, stays with Claude. Set `type` ("docs", "refactor", "ui"...) when the person's
+     rules may be about it. When the person names a model for a step ("use Codex for this"), put exactly
+     that name in the step's `asked`: it beats every rule except a ban. Never name a model the person did
+     not ask for in `asked`. The tool applies the bans, rules and limits and shows the person who gets which
+     step and where the code goes; do not argue with its choice, change the plan if it refuses one.
    - `files`: every file you expect to change
    - `criteria`: observable conditions taken from the request, nothing the person did not ask for
    The tool runs the check commands first, to know what already fails, then asks the person. Do not edit
    before it says approved.
 6. **`build`**, always. First a tester agent writes the tests from the criteria, before any code.
    Then, with two or more steps, one agent per step implements, in parallel where files allow, on a
-   model chosen by difficulty; do not redo their work, only what it reports as left. With one step,
+   model chosen by difficulty, or an outside model the person allowed, whose change comes back only
+   after it was reviewed; do not redo their work, only what it reports as left. With one step,
    implement it yourself and call `step`. Never change the tester's tests to make them pass: if one is
    wrong, say which and why. Needing something outside the plan means calling `plan` again.
 
@@ -58,8 +67,9 @@ the whole file.
    stop and tell the person what fails.
 8. **`verify`.** A separate model compares the diff with the criteria. A finding is a claim: confirm it
    in the code before changing anything, and say why if it is wrong. Then `check` and `verify` again.
-9. **Report** in a few lines: the percentage, the agents used with their models, what changed, checks run, anything outside the plan, and
-   what is left. Do not commit or push.
+9. **Report** in a few lines: the percentage, the agents used with their models (the tool's table says which
+   model did each step, how long, the cost when the provider reports it, and what was redone), what changed,
+   checks run, anything outside the plan, and what is left. Do not commit or push.
 
 ## Debug rules
 

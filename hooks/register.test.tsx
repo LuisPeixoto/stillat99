@@ -12,10 +12,16 @@ type World = {
   verdict: string
   ran: string[]
   asked: string[]
+  /** The choices of each question, by order. */
+  offered: string[][]
   files: Record<string, string>
   sql: string[]
   hits: string
   store: Map<string, any>
+  /** Environment variables the engine answers with. */
+  env: Record<string, string | undefined>
+  /** Answers a process the test cares about before the defaults do; undefined passes. */
+  external?: (argv: string[], e: any) => any
 }
 
 function setup(on: any): World {
@@ -27,10 +33,12 @@ function setup(on: any): World {
     verdict: '',
     ran: [],
     asked: [],
+    offered: [],
     files: { '/repo/package.json': '{"scripts":{"test":"jest"}}' },
     sql: [],
     hits: '',
     store: new Map(),
+    env: {},
   }
   const out = (stdout: string, exitCode = 0) => ({
     value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
@@ -46,6 +54,8 @@ function setup(on: any): World {
 
     return { value: undefined }
   })
+  on('env.get', (_: any, e: any) => ({ value: world.env[e.name] }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: '/data' } }))
   on('clock.now', () => ({ value: Date.UTC(2026, 11, 14) }))
   on('session.root', () => ({ value: '/repo' }))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
@@ -60,6 +70,8 @@ function setup(on: any): World {
   })
   on('process.run', (_: any, e: any) => {
     const argv: string[] = e.argv
+    const handled = world.external?.(argv, e)
+    if (handled) return handled
     if (argv[0] === 'ls') return out('package.json\n')
     if (argv[0]!.endsWith('sqlite3')) {
       const stdin = String(e.init?.stdin)
@@ -83,6 +95,7 @@ function setup(on: any): World {
   on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => {
     const question = e.questions[0].question
     world.asked.push(question)
+    world.offered.push((e.questions[0].options ?? []).map((option: any) => (typeof option === 'string' ? option : option.label)))
 
     return { result: { questions: e.questions, answers: { [question]: world.answers.shift() ?? 'Approve' } } }
   })
@@ -381,7 +394,7 @@ test('review rules follow the kind of file', () => {
 const step = (text: string, files: string[], more: Record<string, unknown> = {}) => ({ text, files, ...more })
 
 const item = (files: string[], level: 'trivial' | 'easy' | 'normal' | 'hard', after: number[] = [], attempts = 0) =>
-  ({ text: 't', done: false, files, level, context: '', after, attempts })
+  ({ text: 't', done: false, files, level, context: '', after, attempts, type: '', asked: '', executor: '', why: '', chain: [], feedback: '' })
 
 test('steps with no shared file run together, on a model and effort by difficulty', () => {
   const items = [item(['a.ts'], 'easy'), item(['b.ts'], 'hard'), item(['a.ts'], 'normal'), item(['c.ts'], 'normal', [1, 2])]
@@ -418,7 +431,7 @@ test('a plan that one agent would carry alone is sent back with the reason', () 
   expect(splitAdvice([item(['a.ts'], 'normal'), item(['b.ts'], 'normal')], ['a.ts', 'b.ts'])).toBeNull()
 })
 
-type Ran = { i: number; model: string; effort: string }
+type Ran = { i: number; model: string; effort?: string }
 
 test('a step starts the moment one ends, without waiting for the slowest of its group', async () => {
   const files = ['a0', 'b0', 'c0', 'd0']
@@ -674,4 +687,304 @@ test('a new error still fails a command that was already failing', async ($, on)
 test("a project's own quality gate replaces plain lint", () => {
   const manifest = JSON.stringify({ scripts: { typecheck: 'tsc', lint: 'eslint .', 'quality:check': 'node q.js', test: 'jest' } })
   expect(detectChecks(['yarn.lock'], { 'package.json': manifest })).toEqual(['yarn run typecheck', 'yarn run quality:check', 'yarn run test'])
+})
+
+// ---- outside models
+
+const GLOBAL_FILE = '/home/x/.claude/stillat99.json'
+const PROJECT_FILE = '/repo/.stillat99/models.json'
+const CODEX_OK = [
+  '{"type":"item.completed","item":{"type":"agent_message","text":"Updated docs/a.md."}}',
+  '{"type":"turn.completed","usage":{"input_tokens":3000,"output_tokens":200}}',
+].join('\n')
+const PATCH = 'diff --git a/docs/a.md b/docs/a.md\nindex 1..2 100644\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-a\n+b\n'
+const CONFIG = JSON.stringify({
+  models: {
+    codex: { provider: 'codex', model: 'gpt-6-luna', effort: 'medium', goodFor: 'routine', strength: 2 },
+    kimi: { provider: 'opencode', model: 'opencode-go/kimi-k3', strength: 1 },
+    small: { provider: 'ollama', model: 'qwen3:1.7b', strength: 1 },
+  },
+  rules: [{ when: { paths: ['docs/**'] }, use: 'codex', must: true }],
+  never: ['src/legacy/**'],
+})
+const DOCS_PLAN = { action: 'plan', files: ['docs/a.md'], criteria: ['the docs say b'], items: [step('update the docs', ['docs/a.md'], { level: 'trivial' })] }
+const TWO_PLAN = {
+  action: 'plan',
+  files: ['docs/a.md', 'src/b.ts'],
+  criteria: ['the docs say b', 'b works'],
+  items: [step('update the docs', ['docs/a.md'], { level: 'trivial' }), step('change b', ['src/b.ts'])],
+}
+
+/** A world where the outside programs, the copy and its git answer, and every call is kept. */
+function outsideWorld(world: World, on: any, over: { login?: number; keys?: string; names?: string; patch?: string; codex?: string; codexExit?: number } = {}) {
+  const calls: string[][] = []
+  const applied: string[] = []
+  const ok = (stdout = '', exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+  on('agent.limits', () => ({ value: { concurrent: 5 } }))
+  world.env.HOME = '/home/x'
+  world.verdict = '{"ok":true,"problems":[]}'
+  world.external = (argv, e) => {
+    calls.push(argv)
+    const line = argv.join(' ')
+    if (argv[0] === 'codex' && argv[1] === 'login') return ok('', over.login ?? 0)
+    if (argv[0] === 'codex' && argv[1] === 'exec') return ok(over.codex ?? CODEX_OK, over.codexExit ?? 0)
+    if (argv[0] === 'opencode' && argv[1] === 'models') return ok('opencode-go/kimi-k3\nopenai/gpt-5.5\n')
+    if (line.includes('ls-files -c -s')) return ok('100644 abc 0\tdocs/a.md\n100644 abc 0\tsrc/b.ts\n100644 abc 0\t.env\n')
+    if (line.includes('ls-files -c -o --exclude-standard')) return ok('docs/a.md\nsrc/b.ts\n.env\n.stillat99/checks.json\n')
+    if (line.includes('ls-files -d')) return ok('')
+    if (argv[1] === 'grep') return over.keys ? ok(over.keys) : ok('', 1)
+    if (line.includes('--cached --name-only')) return ok(over.names ?? 'docs/a.md\n')
+    if (line.includes('diff --cached') && line.includes('HEAD --')) return ok(over.patch ?? PATCH)
+    if (argv[0] === 'git' && argv.includes('apply')) {
+      if (!argv.includes('--check')) {
+        applied.push(String(e.init?.stdin))
+        // What a real apply does: the file of the project is now different.
+        world.files['/repo/docs/a.md'] = 'b\n'
+      }
+
+      return ok()
+    }
+    if (['mkdir', 'tar', 'find', 'rm'].includes(argv[0]!) || (argv[0] === 'git' && /(init|add|commit)/.test(argv.slice(-3).join(' ')))) return ok()
+
+    return undefined
+  }
+  const started = () => calls.filter(argv => (argv[0] === 'codex' && argv[1] === 'exec') || (argv[0] === 'opencode' && argv[1] === 'run'))
+
+  return { calls, applied, started }
+}
+
+test('the person is told who gets the code and chooses before anything is sent', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs and b' })
+
+  const reply = await call($, TWO_PLAN)
+  const question = world.asked.at(-1)!
+  expect(question).toContain('[codex · gpt-6-luna · medium] update the docs')
+  expect(question).toContain('[sonnet · medium] change b')
+  expect(question).toContain('Outside models:')
+  expect(question).toContain('OpenAI (Codex) (codex): receives the code of the files of its steps')
+  expect(question).toContain('without credentials, sensitive or banned files')
+  expect(question).toContain('it can read other files on this computer')
+  expect(question).toContain('global rule, required')
+  // Nothing registered is stronger than codex, so Claude's own level is next.
+  expect(question).toContain('if it fails or the review turns it down: haiku · low → haiku · high → the main session')
+  expect(world.offered.at(-1)).toEqual(['Approve', 'Approve, Claude only', 'Change it'])
+  expect(reply).toContain('Approved.')
+  expect(seen.started()).toHaveLength(0)
+  expect(world.store.get('task:/repo').items[0].chain[0]).toMatchObject({ by: 'external', name: 'codex', where: 'OpenAI (Codex)' })
+})
+
+test('Claude only sends nothing anywhere', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+  world.answers = ['Approve', 'Approve, Claude only']
+
+  const reply = await call($, DOCS_PLAN)
+  expect(reply).toContain('Claude only')
+  expect(world.store.get('task:/repo').items[0].chain).toEqual([])
+  expect(world.store.get('task:/repo').items[0].why).toBe('')
+  expect(await call($, { action: 'status' })).not.toContain('outside model')
+  tested(world)
+  await call($, { action: 'build' })
+  expect(seen.started()).toHaveLength(0)
+})
+
+test('a ban beats a request, and the plan says so', async ($, on) => {
+  const world = setup(on)
+  outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'tidy legacy' })
+
+  await call($, { action: 'plan', files: ['src/legacy/x.ts'], criteria: ['tidy'], items: [step('tidy it', ['src/legacy/x.ts'], { asked: 'codex' })] })
+  const question = world.asked.at(-1)!
+  expect(question).toContain('Note: step 1: codex was not used (you asked for codex)')
+  expect(question).toContain('never sent out')
+  expect(question).not.toContain('Outside models:')
+  expect(world.offered.at(-1)).toEqual(['Approve', 'Change it'])
+})
+
+test('a required model that is down stops the plan before the person is asked', async ($, on) => {
+  const world = setup(on)
+  outsideWorld(world, on, { login: 1 })
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+
+  const reply = await call($, DOCS_PLAN)
+  expect(reply).toContain('Not shown to the person yet')
+  expect(reply).toContain('codex is not logged in')
+  expect(reply).toContain('Ask the person')
+  expect(world.asked.some(text => text.startsWith('Approve this plan?'))).toBe(false)
+})
+
+test('a configuration with a mistake refuses the plan instead of being ignored', async ($, on) => {
+  const world = setup(on)
+  outsideWorld(world, on)
+  world.files[PROJECT_FILE] = '{"nver":["src/billing"]}'
+  await call($, { action: 'start', request: 'x' })
+
+  const reply = await call($, PLAN)
+  expect(reply).toContain('unknown field "nver"')
+  expect(reply).toContain('Nothing was sent anywhere')
+  expect(world.asked.some(text => text.startsWith('Approve this plan?'))).toBe(false)
+  world.files[PROJECT_FILE] = '{not json'
+  expect(await call($, PLAN)).toContain('not valid JSON')
+})
+
+test('the project cannot lift a ban made globally, and a rule may use a global model', async ($, on) => {
+  const world = setup(on)
+  outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  world.files[PROJECT_FILE] = JSON.stringify({ never: [], rules: [{ use: 'kimi', when: { level: ['easy'] } }] })
+  await call($, { action: 'start', request: 'x' })
+
+  await call($, { action: 'plan', files: ['src/legacy/x.ts', 'src/c.ts'], criteria: ['c'], items: [step('legacy', ['src/legacy/x.ts'], { level: 'easy' }), step('c', ['src/c.ts'], { level: 'easy' })] })
+  const question = world.asked.at(-1)!
+  expect(question).toContain('[kimi · opencode-go/kimi-k3] c')
+  expect(question).toContain('step 1: kimi was not used (project rule)')
+})
+
+test('with no configuration, nothing about outside models appears', async ($, on) => {
+  const world = setup(on)
+  outsideWorld(world, on)
+  await call($, { action: 'start', request: 'x' })
+  await call($, PLAN)
+  expect(world.asked.at(-1)).not.toContain('Outside models')
+  expect(world.offered.at(-1)).toEqual(['Approve', 'Change it'])
+})
+
+test('an outside step runs in a copy without credentials, and its reviewed change enters the project', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on, { names: 'docs/a.md\nsrc/b.ts\n' })
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+  await call($, DOCS_PLAN)
+  tested(world)
+
+  const result = await call($, { action: 'build' })
+  const [run] = seen.started()
+  expect(run!.slice(0, 3)).toEqual(['codex', 'exec', '--json'])
+  const copy = run![run!.indexOf('-C') + 1]!
+  expect(copy).toMatch(/^\/data\/copies\/[^/]+\/work$/)
+  // The list handed to tar leaves out the credentials and the plugin's own folder.
+  const listed = world.files[`${copy.replace('/work', '')}/list.txt`]!
+  expect(listed).toContain('docs/a.md')
+  expect(listed).not.toContain('.env')
+  expect(listed).not.toContain('.stillat99')
+  // Only the step's own file went into the patch; the rest was named and dropped.
+  const diff = seen.calls.find(argv => argv.includes('HEAD') && argv.includes('--') && argv.includes('--no-textconv'))!
+  expect(diff.slice(diff.indexOf('--') + 1)).toEqual(['docs/a.md'])
+  expect(seen.applied).toEqual([PATCH])
+  expect(result).toContain('step 1 (done): Updated docs/a.md. (discarded, outside its step: src/b.ts)')
+  expect(result).toContain('worker · gpt-6-luna via OpenAI (Codex) · medium · step 1')
+  expect(result).toContain('3k tokens · cost not reported')
+  expect(result).toContain('All steps done')
+  // Nothing of the copy is left, and the model never saw the project's real path.
+  expect(seen.calls.some(argv => argv[0] === 'rm' && argv[2]!.startsWith('/data/copies/'))).toBe(true)
+  expect(JSON.stringify(seen.calls.filter(argv => argv[0] === 'codex'))).not.toContain('/repo')
+})
+
+test('a change the review turns down never reaches the project, and the reason goes to the next attempt', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+  await call($, DOCS_PLAN)
+  tested(world)
+  world.verdict = '{"ok":false,"problems":["docs/a.md:1 deletes the title"]}'
+
+  const result = await call($, { action: 'build' })
+  expect(seen.applied).toEqual([])
+  // codex, then the stronger kimi? none is stronger than codex here, so Claude is next and cannot start under test.
+  expect(seen.started()).toHaveLength(1)
+  expect(result).toContain('the review turned it down: docs/a.md:1 deletes the title')
+  expect(result).toContain('failed: docs/a.md:1 deletes the title')
+  expect(result).toContain('Done again after a failure')
+  expect(world.store.get('task:/repo').items[0].feedback).toContain('deletes the title')
+})
+
+test('a patch that carries a link or an executable is refused whatever the review says', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on, { patch: 'diff --git a/docs/a.md b/docs/a.md\nnew file mode 120000\n' })
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+  await call($, DOCS_PLAN)
+  tested(world)
+
+  const result = await call($, { action: 'build' })
+  expect(seen.applied).toEqual([])
+  expect(result).toContain('not an ordinary one')
+})
+
+test('a file with something that looks like a key is never sent, not even as the step itself', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on, { keys: 'docs/a.md\n' })
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+  await call($, DOCS_PLAN)
+  tested(world)
+
+  const result = await call($, { action: 'build' })
+  expect(seen.started()).toHaveLength(0)
+  expect(result).toContain('docs/a.md: it holds something that looks like a key, so nothing was sent')
+})
+
+test('a ban added after approval still holds when the step runs', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+  await call($, DOCS_PLAN)
+  tested(world)
+  world.files[GLOBAL_FILE] = JSON.stringify({ ...JSON.parse(CONFIG), never: ['docs'] })
+
+  const result = await call($, { action: 'build' })
+  expect(seen.started()).toHaveLength(0)
+  expect(result).toContain('is on the list of files never sent out')
+})
+
+test('a failed outside run is reported with its reason and the step goes back up the chain', async ($, on) => {
+  const world = setup(on)
+  const seen = outsideWorld(world, on, { codex: '{"type":"turn.failed","error":{"message":"quota exceeded"}}', codexExit: 1 })
+  world.files[GLOBAL_FILE] = CONFIG
+  await call($, { action: 'start', request: 'update the docs' })
+  await call($, DOCS_PLAN)
+  tested(world)
+
+  const result = await call($, { action: 'build' })
+  expect(seen.started()).toHaveLength(1)
+  expect(result).toContain('codex did not finish: quota exceeded')
+  expect(result).toContain('Left for you')
+})
+
+test('the models action says what is registered, what is ready and what this computer has', async ($, on) => {
+  const world = setup(on)
+  outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  const report = await call($, { action: 'models' })
+  expect(report).toContain(`global: ${GLOBAL_FILE}`)
+  expect(report).toContain(`Found: ${GLOBAL_FILE}`)
+  expect(report).toContain('- codex · codex · gpt-6-luna · medium · strength 2 · OpenAI (Codex) · ready · for: routine')
+  expect(report).toContain('Never sent out: src/legacy/**')
+  expect(report).toContain('global · required')
+  expect(report).toContain('On this computer:')
+  world.files[GLOBAL_FILE] = '{"nver":1}'
+  expect(await call($, { action: 'models' })).toContain('PROBLEM:')
+})
+
+test('starting a task tells Claude which outside models exist and when to use them', async ($, on) => {
+  const world = setup(on)
+  outsideWorld(world, on)
+  world.files[GLOBAL_FILE] = CONFIG
+  const started = await call($, { action: 'start', request: 'x' })
+  expect(started).toContain('Outside models you may give routine steps to')
+  expect(started).toContain('- codex · OpenAI (Codex) · strength 2 · for: routine')
+  expect(started).toContain('Never sent out: src/legacy/**')
+  expect(started).toContain('`asked`')
+  world.files[GLOBAL_FILE] = ''
+  delete world.files[GLOBAL_FILE]
+  expect(await call($, { action: 'start', request: 'y' })).not.toContain('Outside models')
 })

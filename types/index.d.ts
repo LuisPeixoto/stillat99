@@ -1,4 +1,19 @@
 export type Level = 'trivial' | 'easy' | 'normal' | 'hard'
+/** Who makes one attempt at a step: a Claude agent, or a model of another provider. */
+export type Link =
+  | { by: 'claude'; model: 'haiku' | 'sonnet' | 'opus'; effort: 'low' | 'medium' | 'high' }
+  | {
+      by: 'external'
+      /** The name the person gave it in their configuration. */
+      name: string
+      provider: string
+      model: string
+      effort?: string
+      /** Who receives the code, for the person to read. */
+      where: string
+      isRemote: boolean
+      strength: number
+    }
 export type Item = {
   text: string
   done: boolean
@@ -9,6 +24,17 @@ export type Item = {
   /** Numbers (from 1) of the steps that must finish first. */
   after: number[]
   attempts: number
+  /** What kind of work it is ("docs", "refactor"...), for the person's rules. */
+  type: string
+  /** A model the person asked for in the conversation. Beats every rule except a ban. */
+  asked: string
+  /** A model Claude picked for this step, and `why`. A preference of the person may be overridden only with a reason. */
+  executor: string
+  why: string
+  /** Decided by code from the configuration, shown before approval. Empty: Claude agents by level. */
+  chain: Link[]
+  /** Why the last attempt was turned down, for the next one. */
+  feedback: string
 }
 /** An agent that ran, for the person to see who did what. */
 export type Member = {
@@ -21,6 +47,13 @@ export type Member = {
   ok: boolean
   /** Estimated US dollars at API prices; absent when the engine did not report it. */
   cost?: number
+  /** Who received the code, for a model of another provider. */
+  provider?: string
+  tokens?: number
+  /** Runs on this machine: nothing leaves it, and there is no bill. */
+  isLocal?: boolean
+  /** Why this attempt did not count. */
+  problem?: string
 }
 export type CheckRun = {
   command: string
@@ -67,6 +100,8 @@ export type Task = {
   baseline: Baseline
   /** The plan was already sent back once to be split further; it is never sent back twice. */
   wasSplitAsked: boolean
+  /** From the person's configuration when the plan was made. 0: no limit of their own. */
+  limits: { total: number; models: Record<string, number> }
   request: string
   baseSha: string
   dirtyAtStart: string[]

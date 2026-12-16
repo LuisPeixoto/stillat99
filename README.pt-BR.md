@@ -51,6 +51,7 @@ Responda `y` para adicionar o marketplace, escolha o escopo e dê a primeira tar
 ```
 /stillat99:start aplique o desconto no valor da embalagem no card do produto
 /stillat99:debug o botão salvar perde o nome digitado
+/stillat99:models escolha quais outras IAs podem pegar passos de rotina
 ```
 
 Uma tarefa pode ser uma frase, um link ou o número de um ticket: o que suas ferramentas MCP ou o `gh`
@@ -172,9 +173,52 @@ workers: um agente para ele custaria mais do que economiza. O worker que só pre
 passo avisa, espera por ele e não perde tentativa. "Sensível" é uma palavra inteira do caminho, como
 `auth`, `payment` ou `migration`.
 
+### Outras IAs nos passos de rotina
+
+De fábrica todo worker é Claude. Se você registrar outros modelos, o Claude pode entregar a eles os passos de
+rotina enquanto planeja e revisa: **Codex**, **OpenCode** (incluindo o OpenCode Go) e **Ollama**, lado a lado
+com os workers Claude. Nada muda até você configurar, e nada é enviado antes de você aprovar um plano.
+
+O `/stillat99:models` configura por conversa, ou escreva o arquivo você mesmo: `~/.claude/stillat99.json` para
+todos os projetos, `.stillat99/models.json` para um só (pode ir para o git).
+
+```json
+{
+  "models": {
+    "codex": { "provider": "codex", "model": "gpt-6-luna", "effort": "medium", "goodFor": "refactor de rotina", "strength": 2, "parallel": 2 },
+    "kimi":  { "provider": "opencode", "model": "opencode-go/kimi-k3", "goodFor": "textos e docs", "strength": 1 }
+  },
+  "rules": [
+    { "when": { "type": ["docs"], "level": ["trivial", "easy"], "paths": ["docs/**"] }, "use": "kimi", "must": true }
+  ],
+  "never": ["src/billing/**"],
+  "parallel": 4
+}
+```
+
+- **Regras** casam por tipo de trabalho, dificuldade ou pasta, e são obrigatórias (`must`) ou preferência que o
+  Claude pode trocar dizendo o motivo. Peça na conversa ("usa o Codex nisso") e o passo vai para ele.
+- **Ordem de peso:** proibições, depois o que você pede na conversa, depois as regras do projeto, depois as
+  suas regras globais, depois a escolha do Claude. Sem regra, o Claude decide. O arquivo do projeto não
+  derruba uma proibição global.
+- **O plano mostra**, por passo, o modelo, o motivo, qual provedor recebe o código e o que acontece se
+  falhar. Você escolhe `Approve`, `Approve, Claude only` ou `Change it`.
+- **Um passo que falha sobe**: um modelo externo mais forte, se houver, depois o Claude um nível acima, depois
+  a sessão principal. Vale também quando a revisão reprova a mudança.
+- **O relatório** diz qual modelo fez cada passo, quanto tempo levou, o custo quando o provedor informa (o
+  Codex informa só tokens) e o que foi refeito.
+
+O modelo externo trabalha numa **cópia** do projeto, com git próprio, então não consegue fazer commit no seu.
+A cópia não leva credenciais (`.env`, chaves, `.npmrc`...), arquivos sensíveis, o que você proibiu nem arquivo
+que pareça ter uma chave. Só voltam mudanças nos arquivos do próprio passo, em forma de patch, e **o Claude
+revisa antes de ele entrar no seu projeto**. Os arquivos do testador nunca voltam. A prova continua a mesma:
+`check` e `verify` rodam no projeto real, então o número exige a mesma evidência de antes. O
+[SECURITY.md](SECURITY.md) diz o que isso não protege.
+
 ## O que ele nunca faz
 
-- **Commit ou push.** O seu histórico é seu.
+- **Commit ou push.** O seu histórico é seu. Um modelo externo nem chega a vê-lo.
+- **Mandar código a outro provedor sem pedir.** O plano diz quem recebe, e nada sai antes do seu sim.
 - **Deixar um agente escrever fora dos arquivos dele.** O worker só escreve nos arquivos do passo; o
   testador, só em testes. Comando de shell que escreve arquivo é recusado para os dois.
 - **Rodar um comando que você não aprovou.** Os comandos de verificação só rodam depois que você aprova

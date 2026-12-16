@@ -3,14 +3,30 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-16
 
 ### Added
+- **Outside models on routine steps.** Register Codex, OpenCode (including OpenCode Go) or Ollama models, and
+  Claude can hand them the routine steps, in parallel with the Claude workers, while it plans and reviews.
+  With no configuration nothing changes. `/stillat99:models` sets it up; the files are `~/.claude/stillat99.json`
+  and `.stillat99/models.json`. Rules match by kind of work, difficulty or path, are required or a preference,
+  and there are bans (`never`) and limits, in total and per model. Ask in chat ("use Codex for this") and it holds,
+  except against a ban. The weight is: bans, what you ask, project rules, global rules, Claude's choice.
+- The plan shows, for each step, the model, why, which provider gets the code and the fallback, and asks
+  `Approve`, `Approve, Claude only` or `Change it`. Nothing is sent before the answer.
+- The outside model works on a copy without credentials, sensitive files, bans or files that look like they
+  hold a key, with a git of its own. Only the step's files come back, as a patch that Claude reviews before it
+  is applied. A step that fails, or whose review turns it down, climbs to a stronger model and ends at the
+  main session.
+- The final report shows which model did each step, how long, the cost when the provider reports it, and what
+  was done again. A new `models` action of the tool says what is registered and ready.
+- `SECURITY.md` says what this does not protect, among them that Codex can read other files on the computer.
 - A website at https://stillat99.luispeixoto.dev, in English and Portuguese, built from `site/` and published with GitHub
   Pages. Its percentage instrument runs the plugin's own `percent()` and `status()` from `hooks/core.ts`, so the page
   cannot drift from the product. `node site/build.mjs --check` stops a broken page from going out.
 
 ### Changed
+- Ollama models run through OpenCode, and need Ollama running. An outside run is capped at 10 minutes.
 - A new visual identity, drawn from the product itself: the grid has 100 cells and the last one is missing.
   Banner, scale, closing strip, icon and social card share one grid, one amber, one typeface (Martian Mono,
   as outlines) and one rule: green only at 100%. The banner has a real hole where the hundredth cell would be.

@@ -143,8 +143,8 @@
       },
       {
         "name": "worker",
-        "when": "one per plan step, up to 5 at once",
-        "model": "by difficulty, below",
+        "when": "one per plan step, up to 5 at once. Routine steps may go to Codex, OpenCode or Ollama, if you set them up, in a copy, and Claude reviews the change",
+        "model": "by difficulty, below, or the outside model you chose",
         "writes": "the files of its step"
       },
       {
@@ -187,7 +187,11 @@
     "items": [
       {
         "title": "Commit or push.",
-        "text": "Your history is yours."
+        "text": "Your history is yours. An outside model never even sees it."
+      },
+      {
+        "title": "Send code to another provider unasked.",
+        "text": "The plan names who gets it, and nothing leaves before you say yes. Credentials, sensitive files and files you ban stay out of the copy."
       },
       {
         "title": "Let an agent write outside its files.",

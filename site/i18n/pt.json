@@ -143,8 +143,8 @@
       },
       {
         "name": "worker",
-        "when": "um por passo do plano, até 5 ao mesmo tempo",
-        "model": "por dificuldade, abaixo",
+        "when": "um por passo do plano, até 5 ao mesmo tempo. Passos de rotina podem ir para o Codex, OpenCode ou Ollama, se você configurar, numa cópia, e o Claude revisa a mudança",
+        "model": "por dificuldade, abaixo, ou o modelo externo que você escolheu",
         "writes": "os arquivos do passo"
       },
       {
@@ -187,7 +187,11 @@
     "items": [
       {
         "title": "Commit ou push.",
-        "text": "O seu histórico é seu."
+        "text": "O seu histórico é seu. Um modelo externo nem chega a vê-lo."
+      },
+      {
+        "title": "Mandar código a outro provedor sem pedir.",
+        "text": "O plano diz quem recebe, e nada sai antes do seu sim. Credenciais, arquivos sensíveis e os que você proíbe ficam fora da cópia."
       },
       {
         "title": "Deixar um agente escrever fora dos arquivos dele.",
