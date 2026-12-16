@@ -1,11 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Baseline, CheckRun, Item, Level, Member, Past, Task } from '../types'
+import type { Baseline, CheckRun, Item, Level, Link, Member, Past, Task } from '../types'
 import { MAX_FIXES, barText, detectChecks, errorLines, hash, isBlocked, isOldFailure, isPass, isSensitive, isTestCommand, outOfPlan, parseVerdict, percent } from './core'
+import { applyPatch, changes, dropCopy, makeCopy } from './copy'
+import type { Copy } from './copy'
+import { EMPTY, PATCH_LIMIT, callFor, checkConfig, forbidden, hasOutside, mergeConfig, ollamaHas, outsidePrompt, parseConfig, parseOutcome, parseReview, patchProblem, providersOf, resolve, reviewPrompt as patchReviewPrompt, where, whyNotOutside, withoutOutside } from './external'
+import type { Config, Down, ModelSpec } from './external'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
-import { MAX_PARALLEL, assign, fenceDenial, isTestFile, isWeaker, judgeTests, label, parseAgent, parseFindings, reviewPrompt, reviewerPick, runSteps, splitAdvice, teamPlan, teamTable, testWeight, testerPick, testerPrompt, waves, workerPrompt } from './team'
+import { git, readText } from './shell'
+import { MAX_PARALLEL, fenceDenial, isTestFile, isWeaker, judgeTests, label, linkLabel, linkOf, overlaps, parseAgent, parseFindings, reviewPrompt, reviewerPick, runSteps, splitAdvice, teamPlan, teamTable, testWeight, testerPick, testerPrompt, workerPrompt } from './team'
 import type { Fence, Rung, Run } from './team'
 import { PROBE_SQL, SQLITE_ARGS, SQLITE_CANDIDATES, formatHits, indexSql, searchSql } from './search'
 import { OUTPUT_LIMIT, isCuttable, trimOutput } from './trim'
@@ -24,7 +29,7 @@ type Input = {
   request?: string
   criteria?: string[]
   files?: string[]
-  items?: (string | { text: string; level?: string; files?: string[]; context?: string; after?: number[] })[]
+  items?: (string | { text: string; level?: string; files?: string[]; context?: string; after?: number[]; type?: string; asked?: string; executor?: string; why?: string })[]
   index?: number
   commands?: string[]
   kind?: string
@@ -36,13 +41,6 @@ async function findRoot($: EngineInterface): Promise<string | null> {
   const ran = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: await $.session.root() })
 
   return ran.exitCode === 0 ? ran.stdout.trim() : null
-}
-
-async function git($: EngineInterface, root: string, args: string[], stdin?: string): Promise<string> {
-  const ran = await $.process.run(['git', '-c', 'core.quotepath=off', ...args], { cwd: root, stdin })
-  if (ran.exitCode !== 0) throw new Error(`git ${args[0]} failed: ${ran.stderr.slice(0, 300)}`)
-
-  return ran.stdout
 }
 
 async function untracked($: EngineInterface, root: string): Promise<string[]> {
@@ -76,7 +74,21 @@ async function load($: EngineInterface, root: string): Promise<Task | null> {
     baseline: saved.baseline ?? {},
     hard: saved.hard ?? [],
     wasSplitAsked: saved.wasSplitAsked ?? false,
-    items: saved.items.map(item => ({ ...item, level: item.level ?? 'normal', files: item.files ?? [], context: item.context ?? '', after: item.after ?? [], attempts: item.attempts ?? 0 })),
+    limits: saved.limits ?? { total: 0, models: {} },
+    items: saved.items.map(item => ({
+      ...item,
+      level: item.level ?? 'normal',
+      files: item.files ?? [],
+      context: item.context ?? '',
+      after: item.after ?? [],
+      attempts: item.attempts ?? 0,
+      type: item.type ?? '',
+      asked: item.asked ?? '',
+      executor: item.executor ?? '',
+      why: item.why ?? '',
+      chain: item.chain ?? [],
+      feedback: item.feedback ?? '',
+    })),
   }
 }
 
@@ -97,6 +109,12 @@ function toItem(root: string, raw: NonNullable<Input['items']>[number], i: numbe
     after: (spec.after ?? []).filter(n => Number.isInteger(n) && n >= 1 && n <= i),
     done: old.some(item => item.done && item.text === spec.text),
     attempts: 0,
+    type: (('type' in spec && spec.type?.trim().toLowerCase().slice(0, 40)) || ''),
+    asked: (('asked' in spec && spec.asked?.trim().slice(0, 40)) || ''),
+    executor: (('executor' in spec && spec.executor?.trim().slice(0, 40)) || ''),
+    why: (('why' in spec && spec.why?.trim().slice(0, 300)) || ''),
+    chain: [],
+    feedback: '',
   }
 }
 
@@ -261,27 +279,29 @@ async function build($: EngineInterface, root: string, start: Task, offered: str
     task = await writeTests($, root, task, commands, signal)
     await save($, root, task)
   }
-  if (task.items.length < 2) return `${barText(task)}\n${testsReport(task)}\nOne step: implement it yourself without editing those tests, then call step.`
-  const max = Math.min(MAX_PARALLEL, (await $.agent.limits()).concurrent)
+  // One step is the main session's own work, unless the person's rules gave it to an outside model.
+  if (task.items.length < 2 && !hasOutside(task.items.filter(item => !item.done))) return `${barText(task)}\n${testsReport(task)}\nOne step: implement it yourself without editing those tests, then call step.`
+  const max = Math.min(task.limits.total || MAX_PARALLEL, (await $.agent.limits()).concurrent)
   const filesOf = (i: number) => (task.items[i]!.files.length > 0 ? task.items[i]!.files : task.files)
   const { reports } = await runSteps(
     task.items,
     max,
     {
       snapshot: i => snapshot($, root, filesOf(i)),
-      run: (i, rung, items, earlier) =>
-        runAgent($, 'worker', rung, `step ${i + 1}`, workerPrompt({ ...task, items: [...items] }, i, earlier), signal, {
-          role: 'worker',
-          // The tester's files are never a worker's to change, even when a step lists them.
-          files: filesOf(i).filter(file => !task.tests?.files.includes(file)),
-          root,
-        }),
+      run: (i, link, items, earlier) => {
+        // The tester's files are never a worker's to change, even when a step lists them.
+        const own = filesOf(i).filter(file => !task.tests?.files.includes(file))
+        if (link.by === 'external') return runExternal($, root, { ...task, items: [...items] }, i, link, own, earlier)
+
+        return runAgent($, 'worker', link, `step ${i + 1}`, workerPrompt({ ...task, items: [...items] }, i, earlier), signal, { role: 'worker', files: own, root })
+      },
       progress: async (items, members, running) => {
         task = { ...task, items, team: [...task.team, ...members], note: running.length > 0 ? `agents running: ${running.join(', ')}` : '' }
         await save($, root, task)
       },
     },
     signal,
+    task.limits.models,
   )
   const open = task.items.flatMap((item, i) => (item.done ? [] : [`${i + 1}. ${item.text}`]))
   const rest = open.length > 0 ? `\nLeft for you (implement, then call step):\n${open.join('\n')}` : '\nAll steps done. Run check.'
@@ -311,21 +331,15 @@ async function save($: EngineInterface, root: string, task: Task): Promise<void>
 }
 
 /** A dismissed question, or nobody to ask, is never a yes. */
-async function confirm($: EngineInterface, question: string, yes: string, no: string): Promise<string> {
+async function choose($: EngineInterface, question: string, options: string[]): Promise<string> {
   try {
-    return await $.ui.ask(question, { options: [yes, no], header: 'stillat99' })
+    return await $.ui.ask(question, { options, header: 'stillat99' })
   } catch {
     return 'no answer'
   }
 }
 
-async function readText($: EngineInterface, path: string): Promise<string | null> {
-  try {
-    return String(await $.fs.read(path))
-  } catch {
-    return null
-  }
-}
+const confirm = ($: EngineInterface, question: string, yes: string, no: string) => choose($, question, [yes, no])
 
 /** The commands to run, only ever after the person has seen this exact list. */
 async function approvedChecks($: EngineInterface, root: string, offered?: string[]): Promise<string[] | string> {
@@ -368,6 +382,241 @@ async function approvedChecks($: EngineInterface, root: string, offered?: string
   }
 
   return commands
+}
+
+// ---- outside models
+
+/** Both configuration files, and where they are read from. */
+async function configPlaces($: EngineInterface, root: string) {
+  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${(await $.env.get('HOME')) ?? ''}/.claude`
+
+  return [
+    { source: 'global' as const, path: `${dir}/stillat99.json` },
+    { source: 'project' as const, path: `${root}/.stillat99/models.json` },
+  ]
+}
+
+/**
+ * The person's configuration: the global file and the project's, joined. A file that cannot be read as one
+ * refuses the plan, because carrying on without it could lose a ban.
+ */
+async function loadConfig($: EngineInterface, root: string): Promise<{ config: Config; found: string[] } | string> {
+  const read: Partial<Record<'global' | 'project', Config>> = {}
+  const found: string[] = []
+  for (const place of await configPlaces($, root)) {
+    let text: string
+    try {
+      text = String(await $.fs.read(place.path))
+    } catch (error) {
+      if (/ENOENT|no such file|missing|not found/i.test(String(error))) continue
+
+      return `${place.path} could not be read (${String(error).slice(0, 120)})`
+    }
+    const config = parseConfig(text, place.source)
+    if (typeof config === 'string') return `${place.path}: ${config}`
+    read[place.source] = config
+    found.push(place.path)
+  }
+  const config = mergeConfig(read.global ?? EMPTY, read.project ?? EMPTY)
+  const wrong = checkConfig(config)
+
+  return wrong ? `${wrong} (files read: ${found.join(', ')})` : { config, found }
+}
+
+const attempt = async ($: EngineInterface, argv: string[], timeoutMs = 20_000) => {
+  try {
+    return await $.process.run(argv, { timeoutMs, stdin: '' })
+  } catch {
+    return null
+  }
+}
+
+/** Why a model cannot be used right now, or null. */
+async function probe($: EngineInterface, spec: ModelSpec): Promise<string | null> {
+  if (spec.provider === 'codex') {
+    const ran = await attempt($, ['codex', 'login', 'status'])
+
+    return ran === null ? 'codex is not installed' : ran.exitCode === 0 ? null : 'codex is not logged in (run: codex login)'
+  }
+  const version = await attempt($, ['opencode', '--version'])
+  if (version === null || version.exitCode !== 0) return 'opencode is not installed'
+  if (spec.provider === 'ollama') {
+    const tags = await attempt($, ['curl', '-s', '-m', '3', 'http://127.0.0.1:11434/api/tags'])
+    if (!tags || tags.exitCode !== 0 || !tags.stdout.trim()) return 'Ollama is not running (start it with: ollama serve)'
+
+    return ollamaHas(tags.stdout, spec.model) ? null : `the model is not pulled (run: ollama pull ${spec.model})`
+  }
+  const listed = await attempt($, ['opencode', 'models'], 40_000)
+
+  return listed?.stdout.split('\n').some(line => line.trim() === spec.model) ? null : `opencode does not list ${spec.model} (is the provider connected?)`
+}
+
+type Assigned = { items: Item[]; notes: string[]; config: Config }
+
+/** Decides, by code, who tries each step. A model a step needs that is down is found out here, not halfway through the build. */
+async function assignOutside($: EngineInterface, root: string, items: Item[], planned: string[]): Promise<Assigned | string> {
+  const loaded = await loadConfig($, root)
+  if (typeof loaded === 'string') return `Not shown to the person yet: ${loaded}.\nNothing was sent anywhere. Fix it, then call plan again.`
+  const { config } = loaded
+  // One step alone has no files of its own, so it is judged by the plan's.
+  const own = (item: Item) => ({ ...item, files: item.files.length > 0 ? item.files : items.length === 1 ? planned : [] })
+  const wanted = new Set(items.flatMap(item => resolve(own(item), config).chain.flatMap(link => (link.by === 'external' ? [link.name] : []))))
+  const down: Down = {}
+  await Promise.all([...wanted].map(async name => void (down[name] = await probe($, config.models[name]!))))
+  const results = items.map(item => resolve(own(item), config, down))
+  const problems = results.flatMap((one, i) => (one.problem ? [`step ${i + 1}: ${one.problem}`] : []))
+  if (problems.length > 0) return `Not shown to the person yet.\n${problems.join('\n')}\nChange the plan, or ask the person, and call plan again.`
+
+  return {
+    config,
+    items: items.map((item, i) => ({ ...item, chain: results[i]!.chain, why: results[i]!.why || item.why })),
+    notes: results.flatMap((one, i) => one.notes.map(note => `step ${i + 1}: ${note}`)),
+  }
+}
+
+/** What the person must know before saying yes: who receives code, and what stays out. */
+function outsideNotice(items: readonly Item[], notes: readonly string[]): string {
+  const lines: string[] = []
+  const to = providersOf(items)
+  if (to.length > 0) {
+    lines.push('Outside models:')
+    for (const one of to) {
+      lines.push(`- ${one.where} (${one.names.join(', ')}): ${one.isRemote ? 'receives the code of the files of its steps' : 'runs on this computer, nothing leaves it'}`)
+    }
+    lines.push('Each gets a copy of the project without credentials, sensitive or banned files, or files that look like they hold a key. The request, the done-when list and the step texts go with it.')
+    if (to.some(one => one.where.startsWith('OpenAI (Codex)'))) lines.push('Codex cannot write outside its copy, but it can read other files on this computer.')
+    lines.push('Nothing is sent before you answer. A change enters the project only after Claude reviewed it.')
+  }
+  lines.push(...notes.map(note => `Note: ${note}`))
+
+  return lines.join('\n')
+}
+
+const EXTERNAL_SECONDS = 600
+
+/** One attempt at a step by a model of another provider, in a copy; its change is applied only after Claude reviewed it. */
+async function runExternal($: EngineInterface, root: string, task: Task, index: number, link: Extract<Link, { by: 'external' }>, files: string[], earlier: readonly string[]): Promise<Run> {
+  const started = await $.clock.now()
+  const item = task.items[index]!
+  const spec: ModelSpec = { provider: link.provider as ModelSpec['provider'], model: link.model, effort: link.effort as ModelSpec['effort'], goodFor: '', strength: link.strength }
+  const result = async (run: Omit<Run, 'seconds'>): Promise<Run> => ({ ...run, seconds: Math.round(((await $.clock.now()) - started) / 1000) })
+
+  const loaded = await loadConfig($, root)
+  if (typeof loaded === 'string') return result({ text: `nothing was sent: ${loaded}`, ok: false })
+  // What was approved is what runs, but a ban added since then still holds.
+  const banned = whyNotOutside(files, loaded.config.never)
+  if (banned) return result({ text: `nothing was sent: ${banned}`, ok: false })
+  const base = (await $.process.hookEnv().catch(() => ({}) as Record<string, string>)).CLAUDE_PLUGIN_DATA
+  if (!base) return result({ text: 'nothing was sent: the plugin has no folder for the copy', ok: false })
+
+  const tests = task.tests?.files ?? []
+  const isAllowed = (path: string) => files.some(file => overlaps(path, file)) && !tests.includes(path) && forbidden(path, loaded.config.never) === null
+  const id = hash(`${started}:${index}:${item.attempts}:${Math.random()}`).replace(':', '-')
+  let copy: Copy | undefined
+  try {
+    const made = await makeCopy($, { root, base, id, never: loaded.config.never, files })
+    if ('problem' in made) return await result({ text: made.problem, ok: false })
+    copy = made.copy
+    const idle = `${base}/idle-config`
+    await $.process.run(['mkdir', '-p', idle])
+    const prompt = outsidePrompt({ request: task.request, criteria: task.criteria, step: item.text, files, context: item.context, tests, earlier, feedback: item.feedback, root })
+    const call = callFor(spec, copy.work, idle, prompt)
+    const ran = await $.process.run(call.argv, { cwd: copy.work, env: call.env, stdin: call.stdin, timeoutMs: EXTERNAL_SECONDS * 1000 })
+    const outcome = parseOutcome(spec, ran.stdout, ran.exitCode)
+    const use = { cost: outcome.cost, tokens: outcome.tokens }
+    if (!outcome.ok) return await result({ text: `${link.name} did not finish: ${outcome.text.slice(0, 300)}`, ok: false, ...use })
+    if (/^\s*BLOCKED/i.test(outcome.text)) return await result({ text: outcome.text, ok: true, ...use })
+
+    const found = await changes($, copy, isAllowed)
+    const dropped = found.outside.length > 0 ? ` (discarded, outside its step: ${found.outside.slice(0, 5).join(', ')}${found.outside.length > 5 ? '…' : ''})` : ''
+    if (!found.patch.trim()) return await result({ text: `${link.name} changed nothing${dropped}`, ok: false, ...use })
+    const refused = patchProblem(found.patch) ?? (found.patch.length > PATCH_LIMIT ? `the change is ${found.patch.length} characters, too big to review at once` : null)
+    if (refused) return await result({ text: `turned down: ${refused}`, ok: false, feedback: refused, ...use })
+
+    const { system, prompt: question } = patchReviewPrompt({ request: task.request, criteria: task.criteria, step: item.text, files }, found.patch, outcome.text)
+    const answer = await $.model.complete({ model: item.level === 'hard' ? 'opus' : 'sonnet', maxTokens: 1500, system, prompt: question, timeoutMs: 180_000 })
+    const verdict = answer.isAnswered ? parseReview(answer.text) : null
+    if (!verdict) return await result({ text: 'the review of its change could not be read, so it was not applied', ok: false, ...use })
+    if (!verdict.ok) {
+      const why = verdict.problems.join('; ') || 'no reason given'
+
+      return await result({ text: `the review turned it down: ${why}`, ok: false, feedback: why, ...use })
+    }
+    const failed = await applyPatch($, root, found.patch)
+    if (failed) return await result({ text: `the change no longer applies to the project: ${failed}`, ok: false, ...use })
+
+    return await result({ text: `${outcome.text}${dropped}`, ok: true, effort: link.effort, ...use })
+  } catch (error) {
+    return await result({ text: `${link.name} did not run: ${String(error).slice(0, 200)}`, ok: false })
+  } finally {
+    if (copy) await dropCopy($, base, copy)
+  }
+}
+
+/** What the model is told when a task starts: who it may hand routine steps to. */
+async function outsideHint($: EngineInterface, root: string): Promise<string> {
+  const loaded = await loadConfig($, root)
+  if (typeof loaded === 'string') return `\nOutside models: ${loaded}.\nTell the person: planning is refused until this reads cleanly.`
+  const { config } = loaded
+  const models = Object.entries(config.models)
+  if (models.length === 0) return ''
+
+  return [
+    '',
+    'Outside models you may give routine steps to. Set `executor` and `why` on a step; the person\'s rules, bans and requests are applied by code and shown to them before they approve:',
+    ...models.map(([name, spec]) => `- ${name} · ${where(spec)} · strength ${spec.strength}${spec.goodFor ? ` · for: ${spec.goodFor}` : ''}`),
+    config.never.length > 0 ? `Never sent out: ${config.never.join(', ')}` : '',
+    'Give a step to one only when it is routine: up to 3 files, a pattern to copy, no judgement. A step that needs a decision stays with Claude. When the person names a model for a step ("use Codex for this"), put that name in `asked` on the step.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** For the person and for the models command: what is registered, what is ready, what this computer has. */
+async function modelsReport($: EngineInterface, root: string): Promise<string> {
+  const places = await configPlaces($, root)
+  const lines = ['Configuration files (a model name is what the person says in a rule or in the chat):', ...places.map(place => `- ${place.source}: ${place.path}`)]
+  const loaded = await loadConfig($, root)
+  if (typeof loaded === 'string') return [...lines, '', `PROBLEM: ${loaded}`, 'Fix it: planning is refused until the files read cleanly.'].join('\n')
+  const { config, found } = loaded
+  lines.push(found.length > 0 ? `Found: ${found.join(', ')}` : 'None found yet: nothing is delegated.')
+
+  const entries = Object.entries(config.models)
+  const down: Down = {}
+  await Promise.all(entries.map(async ([name, spec]) => void (down[name] = await probe($, spec))))
+  lines.push('', entries.length > 0 ? 'Registered models:' : 'No model registered.')
+  for (const [name, spec] of entries) {
+    lines.push(
+      `- ${name} · ${spec.provider} · ${spec.model}${spec.effort ? ` · ${spec.effort}` : ''} · strength ${spec.strength}${spec.parallel ? ` · up to ${spec.parallel} at once` : ''} · ${where(spec)} · ${down[name] ? `UNAVAILABLE: ${down[name]}` : 'ready'}${spec.goodFor ? ` · for: ${spec.goodFor}` : ''}`,
+    )
+  }
+  if (config.rules.length > 0) {
+    lines.push('', 'Rules (the project\'s first):')
+    for (const rule of config.rules) lines.push(`- ${rule.source} · ${rule.must ? 'required' : 'preference'} · when ${JSON.stringify(rule.when)} → ${rule.use}`)
+  }
+  if (config.never.length > 0) lines.push('', `Never sent out: ${config.never.join(', ')}`)
+  if (config.parallel) lines.push(`At most ${config.parallel} steps at once.`)
+
+  lines.push('', 'On this computer:')
+  const codex = await attempt($, ['codex', '--version'])
+  if (codex?.exitCode === 0) lines.push(`- codex: ${codex.stdout.trim()}, ${(await attempt($, ['codex', 'login', 'status']))?.exitCode === 0 ? 'logged in' : 'NOT logged in'}`)
+  else lines.push('- codex: not installed')
+  const opencode = await attempt($, ['opencode', '--version'])
+  if (opencode?.exitCode === 0) {
+    const listed = (await attempt($, ['opencode', 'models'], 40_000))?.stdout ?? ''
+    const providers = [...new Set(listed.split('\n').filter(line => line.includes('/')).map(line => line.split('/')[0]!))]
+    lines.push(`- opencode: ${opencode.stdout.trim()}${providers.length > 0 ? `, providers: ${providers.join(', ')} (model ids look like provider/model; run \`opencode models\` to list them)` : ''}`)
+  } else lines.push('- opencode: not installed')
+  const tags = await attempt($, ['curl', '-s', '-m', '3', 'http://127.0.0.1:11434/api/tags'])
+  let pulled: string[] = []
+  try {
+    pulled = (JSON.parse(tags?.stdout ?? '').models as { name: string }[]).map(model => model.name)
+  } catch {
+    pulled = []
+  }
+  lines.push(tags?.exitCode === 0 && tags.stdout.trim() ? `- ollama: running, models: ${pulled.join(', ') || 'none pulled'} (used through opencode)` : '- ollama: not running')
+
+  return lines.join('\n')
 }
 
 async function findSqlite($: EngineInterface): Promise<string | null> {
@@ -649,6 +898,7 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
       tests: null,
       baseline: {},
       wasSplitAsked: false,
+      limits: { total: 0, models: {} },
       request: input.request.trim(),
       baseSha,
       dirtyAtStart: await changedFiles($, root, baseSha),
@@ -668,12 +918,14 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
 
     const next = task.kind === 'bug' ? 'Find the cause and call reproduce before changing code.' : 'Explore, then call plan.'
 
-    return `Started.\n${barText(task)}\n${next}${await recalled($, root, task.request)}`
+    return `Started.\n${barText(task)}\n${next}${await recalled($, root, task.request)}${await outsideHint($, root)}`
   }
 
   if (input.action === 'recall') return (await recalled($, root, input.query ?? '', input.files ?? [])) || 'Nothing related.'
 
   if (input.action === 'search') return input.query?.trim() ? searchOutput($, root, input.query) : '"query" is required.'
+
+  if (input.action === 'models') return modelsReport($, root)
 
   if (!task) return 'No task. Call start first.'
 
@@ -729,21 +981,29 @@ async function act($: EngineInterface, input: Input, signal?: AbortSignal): Prom
 
       return `Not shown to the person yet. Split it further: ${advice}.\nCall plan again; if the steps really cannot be separated, send the same plan and it goes through.\n${barText(task)}`
     }
+    // Who tries each step is decided here, by code, and shown before anything is asked.
+    const assigned = await assignOutside($, root, items, task.files)
+    if (typeof assigned === 'string') {
+      await save($, root, task)
+
+      return `${assigned}\n${barText(task)}`
+    }
+    const perModel = Object.entries(assigned.config.models).flatMap(([name, spec]) => (spec.parallel ? [[name, spec.parallel] as const] : []))
+    task = { ...task, items: assigned.items, limits: { total: assigned.config.parallel ?? 0, models: Object.fromEntries(perModel) } }
     task = await measure($, root, task)
     await save($, root, task)
     const list = (values: string[]) => values.map((value, i) => `${i + 1}. ${value}`).join('\n')
-    const steps = items.map(item => (items.length > 1 ? `[${label(assign(item))}] ${item.text}` : item.text))
-    const answer = await confirm(
-      $,
-      `Approve this plan?\n\nSteps:\n${list(steps)}\n\n${teamPlan(task)}\n\nFiles:\n${input.files.join('\n')}\n\nDone when:\n${list(input.criteria)}${alreadyFailing(task)}`,
-      'Approve',
-      'Change it',
-    )
-    if (answer !== 'Approve') return `Not approved: ${answer}. Ask what to change and call plan again.\n${barText(task)}`
+    const steps = task.items.map(item => (task!.items.length > 1 ? `[${linkLabel(linkOf({ ...item, attempts: 0 }))}] ${item.text}` : item.text))
+    const outside = hasOutside(task.items)
+    const notice = outsideNotice(task.items, assigned.notes)
+    const question = `Approve this plan?\n\nSteps:\n${list(steps)}\n\n${teamPlan(task)}${notice ? `\n\n${notice}` : ''}\n\nFiles:\n${input.files.join('\n')}\n\nDone when:\n${list(input.criteria)}${alreadyFailing(task)}`
+    const answer = outside ? await choose($, question, ['Approve', 'Approve, Claude only', 'Change it']) : await confirm($, question, 'Approve', 'Change it')
+    if (answer === 'Approve, Claude only') task = { ...task, items: task.items.map(withoutOutside), limits: { ...task.limits, models: {} } }
+    else if (answer !== 'Approve') return `Not approved: ${answer}. Ask what to change and call plan again.\n${barText(task)}`
     task = { ...task, isApproved: true }
     await save($, root, task)
 
-    return `Approved.\n${barText(task)}\n${teamPlan(task)}\nShow this team to the person in your next message.${await recalled($, root, '', task.files)}`
+    return `${answer === 'Approve' ? 'Approved' : 'Approved, Claude only: no outside model will get any code'}.\n${barText(task)}\n${teamPlan(task)}\nShow this team to the person in your next message.${await recalled($, root, '', task.files)}`
   }
 
   if (!task.isApproved) return `The plan is not approved yet.\n${barText(task)}`
@@ -815,10 +1075,10 @@ export const register: Register = on => {
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['start', 'reproduce', 'plan', 'build', 'step', 'check', 'verify', 'status', 'recall', 'search', 'unblock', 'abandon'] },
+          action: { type: 'string', enum: ['start', 'reproduce', 'plan', 'build', 'step', 'check', 'verify', 'status', 'recall', 'search', 'models', 'unblock', 'abandon'] },
           kind: { type: 'string', enum: ['change', 'bug'], description: 'start' },
           command: { type: 'string', description: 'reproduce: a command that fails because of the bug' },
-          query: { type: 'string', description: 'search: words to find in long output. recall: words to find in past tasks' },
+          query: { type: 'string', description: 'search: words to find in long output. recall: words to find in past tasks. models: no input; lists the registered outside models and what this computer has' },
           request: { type: 'string', description: 'start: what the person asked for' },
           items: {
             type: 'array',
@@ -831,6 +1091,10 @@ export const register: Register = on => {
                 files: { type: 'array', items: { type: 'string' } },
                 context: { type: 'string', description: 'What exploring found for this step: path:line, the pattern to copy. The agent starts from it instead of searching again.' },
                 after: { type: 'array', items: { type: 'integer' } },
+                type: { type: 'string', description: 'The kind of work ("docs", "refactor", "ui"...), for the person\'s rules to match' },
+                executor: { type: 'string', description: 'An outside model (a name from `models`) you choose for this routine step. Needs `why`.' },
+                why: { type: 'string', description: 'Why that model suits this step; shown to the person' },
+                asked: { type: 'string', description: 'Only when the person named a model for this step in the conversation: that name, or claude, haiku, sonnet, opus. Beats every rule except a ban.' },
               },
               required: ['text'],
             },

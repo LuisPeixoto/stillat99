@@ -73,7 +73,7 @@ export function testerPick(task: Pick<Task, 'files' | 'items'>): Rung {
 
 export const reviewerPick = (isRisky: boolean): Rung => ({ model: isRisky ? 'opus' : 'sonnet', effort: 'high' })
 
-const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
+export const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 
 /** How many steps may run at once on each outside model, by the name the person gave it. */
 export type Limits = Record<string, number>
@@ -253,7 +253,7 @@ export async function runSteps(start: readonly Item[], max: number, floor: Floor
           ? item
           : isWaiting
             ? { ...item, after: [...item.after, wanted] }
-            : { ...item, done: ok, attempts: item.attempts + (ok ? 0 : 1), feedback: ok ? '' : (run.feedback ?? '') },
+            : { ...item, done: ok, attempts: item.attempts + (ok ? 0 : 1), feedback: ok ? '' : (run.feedback ?? item.feedback ?? '') },
       )
       reports.push(
         isWaiting
