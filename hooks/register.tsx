@@ -566,7 +566,7 @@ async function outsideHint($: EngineInterface, root: string): Promise<string> {
     'Outside models you may give routine steps to. Set `executor` and `why` on a step; the person\'s rules, bans and requests are applied by code and shown to them before they approve:',
     ...models.map(([name, spec]) => `- ${name} · ${where(spec)} · strength ${spec.strength}${spec.goodFor ? ` · for: ${spec.goodFor}` : ''}`),
     config.never.length > 0 ? `Never sent out: ${config.never.join(', ')}` : '',
-    'Give a step to one only when it is routine: up to 3 files, a pattern to copy, no judgement. A step that needs a decision stays with Claude. When the person names a model for a step ("use Codex for this"), put that name in `asked` on the step.',
+    'The person registered these to be used: give every routine step to the one whose "for" fits it, and set `executor` and `why` on it. Routine means up to 3 files, a pattern to copy, no judgement: texts, docs, constants, renames, small changes that follow code already there. Pick the weakest model that fits, a failed step climbs to a stronger one by itself. A step that needs a decision stays with Claude: leave `executor` empty and nothing more is needed. When the person names a model for a step ("use Codex for this"), put that name in `asked` on the step.',
   ]
     .filter(Boolean)
     .join('\n')

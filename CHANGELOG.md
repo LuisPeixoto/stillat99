@@ -3,6 +3,13 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- With outside models registered and no rule, Claude kept every step to itself, because it was told to delegate "only"
+  when a step was routine. It is now told the models were registered to be used: routine steps go to the one whose
+  "for" fits, and the plan says which steps it kept.
+
 ## [0.10.0] - 2026-12-16
 
 ### Added
