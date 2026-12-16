@@ -381,7 +381,7 @@ test('review rules follow the kind of file', () => {
 const step = (text: string, files: string[], more: Record<string, unknown> = {}) => ({ text, files, ...more })
 
 const item = (files: string[], level: 'trivial' | 'easy' | 'normal' | 'hard', after: number[] = [], attempts = 0) =>
-  ({ text: 't', done: false, files, level, context: '', after, attempts })
+  ({ text: 't', done: false, files, level, context: '', after, attempts, type: '', asked: '', executor: '', why: '', chain: [], feedback: '' })
 
 test('steps with no shared file run together, on a model and effort by difficulty', () => {
   const items = [item(['a.ts'], 'easy'), item(['b.ts'], 'hard'), item(['a.ts'], 'normal'), item(['c.ts'], 'normal', [1, 2])]
@@ -418,7 +418,7 @@ test('a plan that one agent would carry alone is sent back with the reason', () 
   expect(splitAdvice([item(['a.ts'], 'normal'), item(['b.ts'], 'normal')], ['a.ts', 'b.ts'])).toBeNull()
 })
 
-type Ran = { i: number; model: string; effort: string }
+type Ran = { i: number; model: string; effort?: string }
 
 test('a step starts the moment one ends, without waiting for the slowest of its group', async () => {
   const files = ['a0', 'b0', 'c0', 'd0']
