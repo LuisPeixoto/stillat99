@@ -214,6 +214,8 @@ export function forbidden(path: string, never: readonly string[]): string | null
 export function whyNotOutside(files: readonly string[], never: readonly string[]): string | null {
   if (files.length === 0) return 'it lists no files, so nothing could fence it'
   for (const file of files) {
+    // The copy holds the project only: a file of another folder cannot be in it.
+    if (file.startsWith('/')) return `${file}: it is outside the project, so it cannot be copied`
     const why = forbidden(file, never)
     if (why) return `${file}: ${why}`
   }

@@ -9,7 +9,7 @@ import { EMPTY, PATCH_LIMIT, callFor, checkConfig, forbidden, hasOutside, mergeC
 import type { Config, Down, ModelSpec } from './external'
 import { pastLine, related, remember } from './history'
 import { rulesFor } from './rules'
-import { git, readText } from './shell'
+import { git, pathOf, readText } from './shell'
 import { MAX_PARALLEL, fenceDenial, isTestFile, isWeaker, judgeTests, label, linkLabel, linkOf, overlaps, parseAgent, parseFindings, reviewPrompt, reviewerPick, runSteps, splitAdvice, teamPlan, teamTable, testWeight, testerPick, testerPrompt, workerPrompt } from './team'
 import type { Fence, Rung, Run } from './team'
 import { PROBE_SQL, SQLITE_ARGS, SQLITE_CANDIDATES, formatHits, indexSql, searchSql } from './search'
@@ -186,7 +186,7 @@ async function runAgent($: EngineInterface, role: string, rung: Rung, what: stri
 }
 
 const snapshot = async ($: EngineInterface, root: string, files: readonly string[]) => {
-  const texts = await Promise.all(files.map(file => readText($, `${root}/${file}`)))
+  const texts = await Promise.all(files.map(file => readText($, pathOf(root, file))))
 
   return hash(texts.map(text => text ?? '').join('\u0001'))
 }

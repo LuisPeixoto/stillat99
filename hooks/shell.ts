@@ -8,6 +8,9 @@ export async function git($: EngineInterface, root: string, args: string[], stdi
   return ran.stdout
 }
 
+/** A step may list a file of another repository by its full path: it is read where it is, not under the root. */
+export const pathOf = (root: string, file: string) => (file.startsWith('/') ? file : `${root}/${file}`)
+
 export async function readText($: EngineInterface, path: string): Promise<string | null> {
   try {
     return String(await $.fs.read(path))

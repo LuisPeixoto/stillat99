@@ -9,6 +9,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - With outside models registered and no rule, Claude kept every step to itself, because it was told to delegate "only"
   when a step was routine. It is now told the models were registered to be used: routine steps go to the one whose
   "for" fits, and the plan says which steps it kept.
+- A step that lists a file of another repository by its full path (a sibling library, say) was always reported as
+  "changed nothing", because the file was looked for under the project root. Every agent was thrown away and the step
+  climbed the whole chain, 47 agents on one task. The file is now read where it is. An outside model is not given a
+  step on such a file, since its copy holds only the project.
 
 ## [0.10.0] - 2026-12-16
 
