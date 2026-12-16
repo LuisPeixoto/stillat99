@@ -209,6 +209,8 @@ test('how each program is called keeps it inside its copy', () => {
   expect(open.argv).toEqual(['opencode', 'run', '--standalone', '--format', 'json', '-m', 'opencode-go/kimi-k3'])
   expect(open.argv.join(' ')).not.toMatch(/--auto|yolo|dangerously/)
   expect(open.env.XDG_CONFIG_HOME).toBe('/data/idle')
+  // The program takes its working folder from PWD; left as the parent's it would work in the real project.
+  expect(open.env.PWD).toBe('/data/copy/work')
   expect(open.env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1')
   const rules = JSON.parse(open.env.OPENCODE_CONFIG_CONTENT!).permissions as { action: string; resource: string; effect: string }[]
   expect(rules[0]).toEqual({ action: '*', resource: '*', effect: 'deny' })

@@ -398,6 +398,9 @@ export function callFor(spec: ModelSpec, dir: string, idle: string, prompt: stri
   return {
     argv: ['opencode', 'run', '--standalone', '--format', 'json', '-m', model],
     env: {
+      // It takes its working folder from PWD, which a child started with a `cwd` still inherits from the
+      // parent: left alone, it would work in the real project instead of the copy.
+      PWD: dir,
       // Its own settings, MCP servers and Claude files stay out; the login lives elsewhere and still works.
       XDG_CONFIG_HOME: idle,
       OPENCODE_DISABLE_PROJECT_CONFIG: '1',
